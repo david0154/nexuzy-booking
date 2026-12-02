@@ -1,5 +1,26 @@
 # cPanel deployment guide
 
+## One-click install (no SSH, no Composer)
+
+1. cPanel → **File Manager** → upload `Nexuzy-Booking-v1.0.0-cpanel.zip` to the folder that will hold the
+   application (for example `/home/ACCOUNT/booking-website`).
+2. **Extract** it. The archive already bundles `vendor/` (PHPMailer, the PDF builder and the QR generator) and the
+   installer; there is nothing to compile or install.
+3. cPanel → **MySQL® Databases**: create a database and a user, grant the user all privileges, and note the names
+   and password. You do not need to import any SQL — the wizard creates all tables.
+4. Point the domain or subdomain document root at `public/` (*Domains → Manage → Document Root*). If your host
+   fixes the root at `public_html`, either forward into `public/` or rely on the root `.htaccess` shipped in the
+   ZIP, which rewrites requests and blocks the private folders.
+5. Open `https://your-domain.com/install/`. The wizard checks PHP and extensions, tests the database, imports the
+   schema, creates the administrator and writes `config/config.php` plus `storage/installed.lock`.
+   It refuses to run again once the lock exists.
+6. Delete both `installer/` and `public/install/` when the wizard finishes.
+7. Sign in at `/admin/login` → **Settings** for branding, policies, SMTP, Razorpay, Google and the PMS API key.
+8. Add the cron jobs below so bookings reach Nexuzy PMS and payments reconcile.
+
+If the wizard reports a permissions problem it names the exact folder; set that folder to `755` (`775` when PHP
+runs as a different user).
+
 ## Document root
 
 Preferred: point the domain's document root at `booking-website/public`.

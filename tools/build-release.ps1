@@ -1,6 +1,6 @@
 # Nexuzy Booking — release packager (Windows / PowerShell).
 #
-# Produces, in <repository>\releases:
+# Produces, in <this repository>\releases (booking-website\releases):
 #   Nexuzy-Booking-v1.0.0-cpanel.zip   drop-in package for cPanel hosting
 #   Nexuzy-Booking-v1.0.0-source.zip   complete source archive
 #   SHA256SUMS.txt                     checksums for both archives
@@ -12,8 +12,9 @@ $ErrorActionPreference = 'Stop'
 $version = '1.0.0'
 $projectRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $source = $projectRoot
-$repoRoot = Split-Path -Parent $projectRoot
-$output = Join-Path $repoRoot 'releases'
+# Nexuzy Booking is its own repository: its releases stay inside it and are
+# never mixed with Nexuzy PMS artefacts.
+$output = Join-Path $projectRoot 'releases'
 $staging = Join-Path $env:TEMP ("nxb-release-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 
 Write-Host "Packaging Nexuzy Booking $version" -ForegroundColor Cyan

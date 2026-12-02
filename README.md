@@ -3,7 +3,10 @@
 **Version 1.0.0** — a complete, open-source hotel booking website with a direct, self-hosted integration into Nexuzy PMS.
 
 - Product: **Nexuzy Booking v1.0.0**
-- Hotel system: **Nexuzy PMS v1.2.3** — [https://github.com/david0154/Nexuzy-PMS](https://github.com/david0154/Nexuzy-PMS)
+- Source code: **https://github.com/david0154/nexuzy-booking**
+- Release packages: `releases/` in this repository (`Nexuzy-Booking-v1.0.0-cpanel.zip`, `Nexuzy-Booking-v1.0.0-source.zip`)
+- Hotel system: **Nexuzy PMS v1.2.3** — [https://github.com/david0154/Nexuzy-PMS](https://github.com/david0154/Nexuzy-PMS) (separate repository, separate download)
+- Documentation: [`docs/`](docs/INSTALLATION.md) — installation, cPanel, database, API, PMS integration, backup, upgrade
 - Developed by [Nexuzy Lab](https://nexuzy.in) · Powered by Nexuzy PMS · MIT licensed
 - Contact: [info@nexuzy.in](mailto:info@nexuzy.in)
 
@@ -68,7 +71,7 @@ website, database, customers, reservations, photographs and payment records.
    e-mail, then copy the website URL, API key and secret into the PMS (**Settings → API & Integrations**).
 8. Schedule the cron jobs listed in `docs/CPANEL.md`.
 
-Detailed steps: [`docs/INSTALLATION.md`](docs/INSTALLATION.md) · cPanel specifics: [`docs/CPANEL.md`](docs/CPANEL.md)
+Detailed steps: [`docs/INSTALLATION.md`](docs/INSTALLATION.md) · cPanel specifics and the one-click installer: [`docs/CPANEL.md`](docs/CPANEL.md) · PMS integration: [`docs/PMS_INTEGRATION.md`](docs/PMS_INTEGRATION.md)
 
 ## Connect the PMS
 
@@ -99,6 +102,17 @@ and SQLite database are never exposed to the internet.
 
 Requests are signed with HMAC-SHA256 over `timestamp + nonce + sha256(body)` with a 300-second clock window,
 single-use nonces, idempotent event ids and a durable retry queue. See [`docs/API_DOCUMENTATION.md`](docs/API_DOCUMENTATION.md).
+
+### Notifications on the PMS
+
+Every booking sent to Nexuzy PMS — paid, advance or **reserve now, pay at hotel** — appears in the PMS 🔔
+booking notification bell and in its reservations list. Unpaid online requests arrive as `tentative` / `unpaid`
+and are flagged with a warning, and a request refused for lack of availability raises a critical alert, so
+reception never has to guess that an online booking arrived. When the hotel confirms or cancels it in the PMS,
+the new status is pushed back to this website automatically. PMS-side details: `docs/NOTIFICATIONS.md` in the
+[Nexuzy PMS repository](https://github.com/david0154/Nexuzy-PMS).
+
+End-to-end flow, event reference and the setup checklist: [`docs/PMS_INTEGRATION.md`](docs/PMS_INTEGRATION.md).
 
 ## Cron workers
 
