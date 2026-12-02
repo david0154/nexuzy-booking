@@ -31,3 +31,6 @@
 *.log
 .DS_Store
 Thumbs.db
+storage/sessions/*
+storage/cache/*
+.env
