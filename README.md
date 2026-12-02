@@ -5,7 +5,7 @@
 - Product: **Nexuzy Booking v1.0.0**
 - Source code: **https://github.com/david0154/nexuzy-booking**
 - Release packages: `releases/` in this repository (`Nexuzy-Booking-v1.0.0-cpanel.zip`, `Nexuzy-Booking-v1.0.0-source.zip`)
-- Hotel system: **Nexuzy PMS v1.2.3** — [https://github.com/david0154/Nexuzy-PMS](https://github.com/david0154/Nexuzy-PMS) (separate repository, separate download)
+- Hotel system: **Nexuzy PMS v1.2.3** — [https://github.com/david0154/Nexuzy-PMS](https://github.com/david0154/Nexuzy-PMS) 
 - Documentation: [`docs/`](docs/INSTALLATION.md) — installation, cPanel, database, API, PMS integration, backup, upgrade
 - Developed by [Nexuzy Lab](https://nexuzy.in) · Powered by Nexuzy PMS · MIT licensed
 - Contact: [info@nexuzy.in](mailto:info@nexuzy.in)
