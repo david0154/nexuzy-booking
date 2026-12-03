@@ -398,7 +398,32 @@ final class BookingService
             if (!$booking) {
                 throw new \RuntimeException('Booking not found for PMS confirmation.');
             }
-            if (BookingStatus::isConfirmed((string) $booking['status'])) {
+            if (BookingStatus::isConfirmed((string) $booking['status']) && $reportedPaid > 0.009) {
+                $reportedPaid = round((float) ($payload['advance_received'] ?? $payload['paid_amount'] ?? 0), 2);
+                $missingPaid = round($reportedPaid - (float) $booking['paid_amount'], 2);
+                if ($missingPaid > 0.009) {
+                    PaymentService::recordPmsPayment($bookingId, [
+                        'amount' => $missingPaid,
+                        'method' => 'cash',
+                        'reference' => 'PMS-SYNC:' . (string) ($payload['pms_reservation_id'] ?? $bookingId) . ':advance-total',
+                        'paid_at' => gmdate('Y-m-d H:i:s'),
+                        'pms_reservation_id' => $payload['pms_reservation_id'] ?? null,
+                    ]);
+                    $booking = DB::fetch('SELECT * FROM bookings WHERE id = ? FOR UPDATE', [$bookingId]);
+                }
+                $room = (string) ($payload['assigned_room_number'] ?? $payload['pms_assigned_room'] ?? '');
+                $updates = [];
+                if ($room !== '' && $room !== (string) ($booking['pms_assigned_room'] ?? '')) {
+                    $updates['pms_assigned_room'] = $room;
+                }
+                if (!empty($payload['room_count']) && is_numeric($payload['room_count'])) {
+                    $updates['rooms'] = max(1, min(50, (int) $payload['room_count']));
+                }
+                if ($updates) {
+                    $updates['updated_at'] = gmdate('Y-m-d H:i:s');
+                    DB::update('bookings', $updates, 'id = ?', [$bookingId]);
+                    return DB::fetch('SELECT * FROM bookings WHERE id = ?', [$bookingId]);
+                }
                 return $booking;
             }
 
@@ -446,7 +471,7 @@ final class BookingService
                 $status,
                 'pms',
                 (string) ($payload['pms_reservation_id'] ?? 'pms'),
-                'Confirmed by Nexuzy PMS' . (!empty($payload['assigned_room_number']) ? ' · Room ' . $payload['assigned_room_number'] : ''),
+                'Confirmed by Nexuzy PMS' . (!empty($payload['assigned_room_number']) ? ' · Room(s) ' . $payload['assigned_room_number'] : ''),
                 null,
                 (string) ($payload['pms_reservation_id'] ?? '')
             );

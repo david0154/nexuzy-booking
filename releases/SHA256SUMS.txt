@@ -1,2 +1,2 @@
-79f978e8da8d700cc9e15b0a28065bc8a9715e68e501c0ba32a0481d95867c5d  Nexuzy-Booking-v1.1.1-cpanel.zip
-93eb2875bc8f622a4ea7293b075860e72e6bd1148783ccf383f53599d81c7f4b  Nexuzy-Booking-v1.1.1-source.zip
+21390b76d35e59f2584e68ee2f4ba080a0997f0a59dc6aac48c129cb4a3c4e21  Nexuzy-Booking-v1.1.2-cpanel.zip
+7540c6d53dbf5e9803bab0e7acf58b8773be2698c5b134ffaa022beca9103738  Nexuzy-Booking-v1.1.2-source.zip
