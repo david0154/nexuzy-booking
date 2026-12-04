@@ -416,8 +416,9 @@ final class BookingService
                 if ($room !== '' && $room !== (string) ($booking['pms_assigned_room'] ?? '')) {
                     $updates['pms_assigned_room'] = $room;
                 }
-                if (!empty($payload['room_count']) && is_numeric($payload['room_count'])) {
-                    $updates['rooms'] = max(1, min(50, (int) $payload['room_count']));
+                $reportedRooms = $payload['room_count'] ?? $payload['rooms'] ?? null;
+                if (is_numeric($reportedRooms) && (int) $reportedRooms > 0) {
+                    $updates['rooms'] = max(1, min(50, (int) $reportedRooms));
                 }
                 if ($updates) {
                     $updates['updated_at'] = gmdate('Y-m-d H:i:s');
@@ -435,6 +436,7 @@ final class BookingService
                 : ($paid > 0 ? BookingStatus::PARTIALLY_PAID : BookingStatus::CONFIRMED);
 
             $extra = [
+                'rooms' => max(1, min(50, (int) ($booking['rooms'] ?? 1))),
                 'booking_number' => $number,
                 'pms_reservation_id' => (string) ($payload['pms_reservation_id'] ?? $booking['pms_reservation_id']),
                 'pms_booking_reference' => (string) ($payload['pms_booking_reference'] ?? $booking['pms_booking_reference']),
@@ -453,8 +455,9 @@ final class BookingService
                     $extra['tax_total'] = isset($payload['tax_total']) ? (float) $payload['tax_total'] : $booking['tax_total'];
                 }
             }
-            if (!empty($payload['room_count']) && is_numeric($payload['room_count'])) {
-                $extra['rooms'] = max(1, min(50, (int) $payload['room_count']));
+            $reportedRooms = $payload['room_count'] ?? $payload['rooms'] ?? null;
+            if (is_numeric($reportedRooms) && (int) $reportedRooms > 0) {
+                $extra['rooms'] = max(1, min(50, (int) $reportedRooms));
             }
             if (!empty($payload['assigned_room_number'])) {
                 $extra['pms_assigned_room'] = (string) $payload['assigned_room_number'];
