@@ -1,0 +1,131 @@
+# Changelog
+
+All notable changes to Nexuzy Booking are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/).
+
+## [1.1.8] — 2026-12-04
+
+### Added — the hotel system reference is shown on the booking
+* The booking page now lists **every reference for the same booking**: website request, website booking number, the PMS booking reference / reservation id, and the room(s) the hotel system assigned. The reference also appears under the page title and in the timeline, so a guest can quote either one.
+* The hotel admin view shows both the website request and the PMS reference on one line instead of “no permanent booking number yet”, and the assigned-room row no longer says “Assigned by PMS at check-in” when nothing is assigned.
+
+### Fixed
+* The assigned room on the guest booking page read a column that does not exist (`assigned_room_number`), so a room allocated by the PMS never appeared. It now reads `pms_assigned_room`.
+
+## [1.1.7] — 2026-12-04
+
+### Fixed — Razorpay checkout
+* **A new Razorpay order is created for every payment attempt.** A failed or cancelled attempt keeps its order id in Razorpay, and reusing it makes Razorpay refuse the next checkout — the website now closes any older pending row and creates a fresh order each time the guest presses Pay.
+* The order payload follows the current Razorpay Orders API (amount, currency, receipt, notes). The deprecated `payment_capture` field is no longer sent, the currency is upper-cased, and the API error code is written to the log for support.
+* The signed guest link is sent with the order and verification requests, so paying from an emailed booking link works without being signed in.
+* A network failure while confirming the payment with Razorpay no longer marks it failed — the row stays open for the webhook to settle, and the guest is told not to pay twice. A non-JSON or 5xx reply now shows a real error instead of “wrong something”.
+
+## [1.1.6] — 2026-12-04
+
+### Improved
+* **Bookings keep working while Nexuzy PMS is offline.** The website now sells from the last inventory the PMS published instead of pausing online payment: full payment, advance payment and reservation requests all stay open, and each booking confirms itself when the PMS reconnects (a payment it cannot honour is refunded in full).
+* The checkout says when availability comes from the last sync and when no inventory has ever arrived, so guests are not told rooms are “paused” for no reason.
+* **Sign-in is required before booking.** Guests are sent to sign in (or create an account) with their room and dates kept, and the booking is saved to their account.
+* Staff can confirm a booking at the desk while the PMS is offline (“Confirm without PMS”) instead of being blocked by a connected-but-silent hotel system.
+
+### Added
+* **Razorpay ON/OFF switch** at the top of Settings → Payments. One press stops or restarts online payments without touching the stored keys; the website keeps taking reservations either way.
+
+### Fixed
+* Background jobs no longer depend on any setting: queued email, expired requests and released holds run automatically after any page visit unless a real cron already did the work.
+
+## [1.1.5] — 2026-12-04
+
+### Fixed
+* Nothing waiting in the email queue is marked failed any more while SMTP is unset. Delivery now stops before touching the rows, so messages stay queued and go out as soon as the mailbox is configured instead of piling up as failures with “SMTP is not configured”.
+* Email settings say plainly when email is not set up: the panel names the missing fields, says the waiting messages are safe, and the failure notice either explains it predates the SMTP settings or points at **Send queued emails** to retry them.
+* Background jobs (queued email, expired requests, released holds) now create their lock table if a site updated by copying a ZIP over an older install is missing it — before, every automatic run aborted before sending anything, which looked like the scheduler had never started.
+* A failed automatic run is recorded and shown on Settings → Email, so “nothing runs” can be told apart from “it runs and fails”.
+
+### Added
+* **Run background jobs now** on Settings → Email: runs queued mail, expired requests and released holds immediately and reports how many of each it handled, with the error when email fails.
+* Settings → Email shows the last run time, what it did and the last error, next to the cron alternative.
+
+### Improved
+* The PMS sync warning is now a diagnosis: the availability page lists the last contact from Nexuzy PMS, the connection key, waiting and failed events, the last error and a one-line explanation of what to fix in the PMS (never contacted / stale for N hours / events rejected), with links to the sync log and the connection settings. The admin banner shows the last contact time and links to that page.
+
+## [1.1.4] — 2026-12-04
+
+### Added
+* **Guest messages inbox** (Admin → Guest messages). Every enquiry from the website contact form is stored in the database before it is emailed, so it is never lost when SMTP or the hotel mailbox is unavailable. Staff open the message, reply from the panel and the reply is emailed to the guest from the hotel's SMTP account, with who replied and when kept on the record. Messages can be filtered by New / Replied / Closed and closed when handled.
+* **Background jobs run automatically.** Queued email, expired booking requests and released holds now run after a page is served, at most once a minute, so shared hosting works without any cron entry. The `cron/` scripts still work and share the same job lock, so nothing runs twice. Settings → Email shows when the jobs last ran.
+
+### Improved
+* Authenticator setup: the QR code now fits the setup link (the default TOTP parameters are no longer written into the URI, and an over-long account name falls back to a scannable compact link), so scanning works instead of showing “this setup link is too long”. Added a clearer “can’t scan?” step, an app list and a larger, higher-contrast code.
+* Admin scrolling: wide tables scroll inside their card instead of pushing the page sideways, the sidebar keeps its own scroll and highlights the current section, and the mobile drawer locks the page behind it and closes when a link is followed.
+
+### Fixed
+* PMS availability snapshots were all rejected with `Undefined variable $connectionId` — the availability write ran inside a database transaction whose closure never received the connection id, so the exception aborted every snapshot before any inventory was saved. The website therefore kept reporting that the hotel system was reconnecting and paused online payment. Snapshots now apply normally, which also lets the duplicate-category cleanup run.
+* Settings → Email gained **Send queued emails**, which delivers the waiting queue immediately and shows the SMTP error, so a hotel without the cron entry scheduled is not left with silent, unsent mail.
+* Admin → Availability listed the same category three times. Each PMS re-pairing stored a fresh copy of every room category under the new connection id, and the duplicate cleanup only compared rows inside a single connection, so earlier copies were never merged. Sync now matches a category stored by any previous pairing (rows of another *active* PMS installation are still treated as a separate hotel's inventory), re-owns it for the connection that pushed, and merges leftover copies on both category and availability syncs, moving bookings, holds, rate rules, inventory and media to the surviving row first. The availability table and every catalogue list keep one row per PMS room type as a safety net.
+
+## [1.1.3] — 2026-12-04
+
+### Fixed
+* Duplicate room categories: repeated PMS imports could store the same PMS room type twice, so each room appeared twice in the navigation, homepage, listings, room page, sitemap and admin lists. Room-type sync now updates the existing row for the connection instead of inserting another copy, and historical duplicates are merged into one row on sync (bookings, holds, rate rules and media are moved to the surviving row first). Every catalogue query also keeps one row per PMS room type as a safety net.
+* Multi-room website bookings now keep their room count when Nexuzy PMS confirms the reservation, so a booking for 2 rooms arrives as 2 rooms in the PMS instead of 1.
+* Availability search no longer offers the same room type twice when duplicate catalogue rows exist.
+
+## [1.1.2] — 2026-12-03
+
+### Fixed
+* PMS-confirmed website bookings now apply the cumulative advance payment reported by Nexuzy PMS to the website payment ledger, so the advance appears in the booking balance and receipts.
+
+## [1.0.0] — 2026-12-01
+
+First public release. Developed by Nexuzy Lab, powered by Nexuzy PMS.
+
+### Added
+
+**Website**
+* Premium responsive public site: homepage with search, rooms, room detail, gallery, facilities, restaurant,
+  about, contact, FAQ, tracking and policy pages.
+* Light and dark themes, hotel structured data, Open Graph metadata, `sitemap.xml` and `robots.txt`.
+* Room cards with photographs, amenities, occupancy and live availability.
+
+**Booking**
+* Three booking methods: full payment, advance payment (percentage, custom or fixed) and
+  reserve-without-payment ("pay at hotel").
+* Full status model with validated transitions and per-booking status history.
+* `NXB-YYYY-000001` booking numbers plus a separate request reference before confirmation.
+* Configurable expiry of unpaid, unconfirmed requests (24/48/72/96 hours or custom) with temporary hold release.
+* Paid-but-unconfirmed bookings move to `RECONCILIATION_REQUIRED`; confirmed advance/full bookings are protected.
+* Coupons, seasonal/weekend rate rules and GST handling.
+
+**Payments**
+* Razorpay per-hotel keys, server-side orders, signature verification, amount/currency checks and idempotent
+  webhooks.
+* Direct hotel payments (cash, UPI, bank transfer, card terminal, cheque) with duplicate reference detection.
+* Refund workflow for online and direct payments, with reconciliation.
+
+**Admin**
+* Dashboard, reservations, customers, rooms and media, rates, coupons, payments, refunds, staff and roles,
+  content (pages, FAQ, gallery, testimonials, amenities), settings, backups and logs.
+* Hotel branding, booking rules, payment, SMTP, Google, SEO, appearance and policy settings.
+* PMS integration panel with credential generation, rotation, revocation and sync status.
+
+**Documents and email**
+* Branded PDFs with QR verification: request acknowledgement (NOT CONFIRMED), confirmed voucher, payment
+  receipts, cancellation and refund receipts.
+* PHPMailer over the hotel's SMTP with 27 transactional templates and PDF attachments.
+
+**Platform**
+* One-click `/install/` wizard for cPanel without SSH or Composer.
+* Eight locked cron workers for expiry, reminders, sync, reconciliation, email, backups and holds.
+* Encrypted, SHA-256 verified database and full backups with restore.
+* Customer accounts, email verification, password reset and Google sign-in.
+* HMAC-secured, outbound-only Nexuzy PMS integration with replay protection and a durable queue.
+* Nexuzy PMS: Settings → Integrations → Nexuzy Booking Website, website synchronisation worker, and
+  `ONLINE WEBSITE BOOKING` identification on reservations.
+
+### Security
+* Argon2id/bcrypt passwords, CSRF protection, prepared statements, rate limiting, secure cookies, audit logs and
+  encrypted secrets at rest.
+
+[1.0.0]: https://github.com/david0154/Nexuzy-PMS/releases/tag/booking-v1.0.0
