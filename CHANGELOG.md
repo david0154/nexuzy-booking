@@ -30,6 +30,17 @@ All notable changes to Nexuzy Booking are documented here. The format follows
 - **Clearer status:** the website version is reported as 1.2.1 in the admin
   footer and the updater, so a site can be checked against the PMS release.
 
+### Fixed — a rebuilt package can now be installed
+
+- **A re-published package for the same version is offered again.** The updater
+  compared version numbers only, so a site already on 1.2.1 was told “up to date”
+  after the 1.2.1 package was rebuilt with fixes, and the update could not be
+  installed. The check now compares the published package SHA-256 with the hash
+  recorded for the installed package and offers a newer build of the same
+  version, with a message that says so.
+- **The installed package hash is recorded** after every successful install, so
+  the next check knows exactly which build this site runs.
+
 ### Compatibility
 
 - No database change. Themes are browser-side CSS tokens; the dark-mode toggle

@@ -234,11 +234,30 @@ final class UpdateService
 
         $commitAhead = $installedCommit !== '' && $latestCommit !== '' && !hash_equals($installedCommit, $latestCommit);
         $newerRelease = is_array($release) && Version::isNewer($latestVersion, $installed);
-        $available = $channel === self::CHANNEL_STABLE ? $newerRelease : ($commitAhead || $newerRelease);
+
+        // A release can be rebuilt and re-published under the same version
+        // number (a fixed 1.2.1). That package never looked like an update, so
+        // a site already on 1.2.1 was told "up to date" and could not install
+        // the fixes. Compare the published package hash instead of the number
+        // alone, and only when this site recorded the hash it installed.
+        $releasedAsset = is_array($release) ? self::pickAsset($release, $latestVersion) : null;
+        $releaseDigest = self::assetDigest($releasedAsset);
+        $installedDigest = strtolower((string) Settings::get('update_installed_sha256', ''));
+        $sameVersionNewBuild = $channel === self::CHANNEL_STABLE
+            && is_array($release)
+            && !$newerRelease
+            && $releaseDigest !== ''
+            && $installedDigest !== ''
+            && !hash_equals($installedDigest, $releaseDigest)
+            && version_compare(ltrim($latestVersion, 'vV'), ltrim($installed, 'vV'), '==');
+
+        $available = $channel === self::CHANNEL_STABLE
+            ? ($newerRelease || $sameVersionNewBuild)
+            : ($commitAhead || $newerRelease);
 
         // A verifiable package is required to install. Without a checksum asset
         // the UI must say so instead of offering an install.
-        $installableAsset = is_array($release) ? self::pickAsset($release, $latestVersion) : null;
+        $installableAsset = $releasedAsset;
         $verifiable = $installableAsset !== null
             && self::publishedChecksum($release, $installableAsset) !== null;
 
@@ -279,6 +298,8 @@ final class UpdateService
             $message = $commitsBehind === null
                 ? 'New commits are on main, but no package with a checksum is published yet, so there is nothing safe to install.'
                 : 'New code is on main (' . $commitsBehind . ' commit(s) ahead) but no package with a checksum is published yet, so there is nothing safe to install.';
+        } elseif ($available && $sameVersionNewBuild) {
+            $message = 'A newer build of version ' . $latestVersion . ' is published. Install it to get the latest fixes.';
         } elseif ($available) {
             $message = 'Update available: ' . $latestVersion . '.';
         } elseif (!is_array($release) && $channel === self::CHANNEL_LATEST) {
@@ -629,6 +650,9 @@ final class UpdateService
                 'update_last_result' => ['status' => 'completed', 'version' => (string) ($job['to_version'] ?? ''), 'at' => gmdate('Y-m-d H:i:s')],
                 'update_available' => false,
                 'update_state' => 'completed',
+                // Recorded so a rebuilt package for the same version is still
+                // offered later, and so a site never reinstalls what it runs.
+                'update_installed_sha256' => (string) ($job['sha256'] ?? ''),
             ]);
 
             Version::refresh();
@@ -921,6 +945,20 @@ final class UpdateService
             }
         }
         return null;
+    }
+
+    /**
+     * GitHub's own SHA-256 for a release asset, without the "sha256:" prefix.
+     *
+     * @param array<string, mixed>|null $asset
+     */
+    private static function assetDigest(?array $asset): string
+    {
+        $digest = strtolower((string) ($asset['digest'] ?? ''));
+        if (preg_match('/^sha256:([0-9a-f]{64})$/', $digest, $match) === 1) {
+            return $match[1];
+        }
+        return '';
     }
 
     /** Prefer GitHub's server-published asset digest; support the release sums file for older releases. */
