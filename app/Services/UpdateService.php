@@ -291,7 +291,11 @@ final class UpdateService
             'release' => is_array($release) ? (string) ($release['tag_name'] ?? '') : null,
             'available' => $available,
             'verifiable' => $verifiable,
-            'error' => $client->lastError(),
+            // A successful check leaves no error. GitHub answers 404 for an
+            // optional file that is simply absent (no checksum asset on an
+            // older release), which is not a check failure and must not be
+            // written to the log as one.
+            'error' => ($available || is_array($release)) ? null : $client->lastError(),
         ]);
 
         if ($available && !$verifiable) {
@@ -505,6 +509,11 @@ final class UpdateService
             return ['ok' => false, 'message' => 'Only a hotel administrator can install software updates.'];
         }
 
+        // Replacing every application file needs more memory than a normal page.
+        // Shared hosts often ship 128M, which a copy of vendor/ can exhaust; the
+        // result was a blank "Something went wrong" page with no reason.
+        @ini_set('memory_limit', '512M');
+
         // Concurrency is checked before the job state: while a job holds the
         // lock, a second request must be told the update is already running
         // rather than that the staged package is in the wrong stage.
@@ -553,6 +562,10 @@ final class UpdateService
             'applied' => false,
             'maintenance' => false,
         ];
+
+        // Armed only for the long part: a fatal error here must be recorded and
+        // must not leave the site in maintenance mode.
+        self::beginInstallGuard($userId);
 
         try {
             // 1. Full backup: database dump + every file the update will replace.
@@ -603,6 +616,9 @@ final class UpdateService
             // 5. Pending migrations only. The table list is captured first so a
             // rollback can drop tables this update created (a SQL dump can only
             // recreate tables that already existed when it was taken).
+            // Replacing hundreds of files can outlast MySQL's idle timeout, so
+            // the connection is used again before the first database step.
+            DB::keepAlive();
             $state['tables_before'] = self::tableList();
             $migration = self::runMigrations();
             $migrationsApplied = $migration['applied'];
@@ -623,6 +639,9 @@ final class UpdateService
             self::clearCaches();
 
             // 7. Verify the application can boot before declaring success.
+            // The file copy above can take long enough for MySQL to drop an
+            // idle connection, so it is used (and re-opened if needed) first.
+            DB::keepAlive();
             $verify = self::verifyStartup();
             if (!$verify['ok']) {
                 throw new \RuntimeException('Post-update verification failed: ' . $verify['message']);
@@ -644,16 +663,22 @@ final class UpdateService
                 'migration_status' => $migration['ok'] ? 'completed' : 'failed',
             ]);
 
-            Settings::setMany([
-                'update_last_success_at' => gmdate('Y-m-d H:i:s'),
-                'update_last_success_version' => (string) ($job['to_version'] ?? ''),
-                'update_last_result' => ['status' => 'completed', 'version' => (string) ($job['to_version'] ?? ''), 'at' => gmdate('Y-m-d H:i:s')],
-                'update_available' => false,
-                'update_state' => 'completed',
-                // Recorded so a rebuilt package for the same version is still
-                // offered later, and so a site never reinstalls what it runs.
-                'update_installed_sha256' => (string) ($job['sha256'] ?? ''),
-            ]);
+            // The files are installed at this point. A status write that fails
+            // must not turn a completed install into an error page.
+            try {
+                Settings::setMany([
+                    'update_last_success_at' => gmdate('Y-m-d H:i:s'),
+                    'update_last_success_version' => (string) ($job['to_version'] ?? ''),
+                    'update_last_result' => ['status' => 'completed', 'version' => (string) ($job['to_version'] ?? ''), 'at' => gmdate('Y-m-d H:i:s')],
+                    'update_available' => false,
+                    'update_state' => 'completed',
+                    // Recorded so a rebuilt package for the same version is still
+                    // offered later, and so a site never reinstalls what it runs.
+                    'update_installed_sha256' => (string) ($job['sha256'] ?? ''),
+                ]);
+            } catch (\Throwable $settingsError) {
+                Logger::warning('Update installed but its status could not be saved: ' . $settingsError->getMessage());
+            }
 
             Version::refresh();
             self::pruneFileBackups();
@@ -676,24 +701,36 @@ final class UpdateService
 
             $rollback = self::rollback($state, $historyId, $e->getMessage());
 
-            Settings::setMany([
-                'update_last_result' => [
-                    'status' => $rollback['ok'] ? 'rolled_back' : 'failed',
-                    'error' => mb_substr($e->getMessage(), 0, 400),
-                    'at' => gmdate('Y-m-d H:i:s'),
-                ],
-                'update_state' => $rollback['ok'] ? 'rolled_back' : 'failed',
-            ]);
+            // A failed install must still answer the administrator. The reason
+            // is written best-effort: if the database connection is what failed,
+            // the message below is the only place the reason survives.
+            try {
+                DB::keepAlive();
+                Settings::setMany([
+                    'update_last_result' => [
+                        'status' => $rollback['ok'] ? 'rolled_back' : 'failed',
+                        'error' => mb_substr($e->getMessage(), 0, 400),
+                        'at' => gmdate('Y-m-d H:i:s'),
+                    ],
+                    'update_state' => $rollback['ok'] ? 'rolled_back' : 'failed',
+                ]);
+            } catch (\Throwable $settingsError) {
+                Logger::warning('Update failure could not be saved: ' . $settingsError->getMessage());
+            }
 
             $job['stage'] = self::STAGE_FAILED;
             $job['failed_at'] = gmdate('Y-m-d H:i:s');
             $job['failure'] = mb_substr($e->getMessage(), 0, 400);
             file_put_contents(self::jobFile(), json_encode($job, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
 
-            Logger::activity('update.failed', 'update', $historyId, [
-                'error' => mb_substr($e->getMessage(), 0, 400),
-                'rollback' => $rollback['message'],
-            ]);
+            try {
+                Logger::activity('update.failed', 'update', $historyId, [
+                    'error' => mb_substr($e->getMessage(), 0, 400),
+                    'rollback' => $rollback['message'],
+                ]);
+            } catch (\Throwable $logError) {
+                // The activity log is optional on a dying request.
+            }
 
             return [
                 'ok' => false,
@@ -706,6 +743,56 @@ final class UpdateService
         } finally {
             self::disableMaintenance();
             self::releaseLock($lock);
+            self::endInstallGuard();
+        }
+    }
+
+    /**
+     * Records a reason when the install request dies without an exception:
+     * a PHP timeout, a memory limit or a host that kills the process. Without
+     * this the administrator only saw "Something went wrong", maintenance mode
+     * stayed on and the update history kept saying "running".
+     */
+    private static function beginInstallGuard(int $userId): void
+    {
+        $GLOBALS['nxb_update_guard'] = ['user' => $userId, 'done' => false];
+        register_shutdown_function(static function (): void {
+            $guard = $GLOBALS['nxb_update_guard'] ?? null;
+            if (!is_array($guard) || !empty($guard['done'])) {
+                return;
+            }
+            $error = error_get_last();
+            $fatalTypes = [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR, E_USER_ERROR, E_RECOVERABLE_ERROR];
+            if (is_array($error) && in_array((int) $error['type'], $fatalTypes, true)) {
+                $reason = (string) ($error['message'] ?? 'PHP stopped the install.') . ' (' . (string) ($error['file'] ?? '') . ':' . (int) ($error['line'] ?? 0) . ')';
+            } else {
+                $reason = 'The server stopped the install request before it finished. The host may limit how long one request may run.';
+            }
+            try {
+                Logger::error('Update install was interrupted: ' . $reason, ['user' => $guard['user'] ?? 0]);
+            } catch (\Throwable $e) {
+                // Logging is best effort in a dying request.
+            }
+            try {
+                Settings::setMany([
+                    'update_last_result' => [
+                        'status' => 'failed',
+                        'error' => mb_substr($reason, 0, 400),
+                        'at' => gmdate('Y-m-d H:i:s'),
+                    ],
+                    'update_state' => 'failed',
+                ]);
+            } catch (\Throwable $e) {
+                // The settings table may be busy while the process ends.
+            }
+            self::disableMaintenance();
+        });
+    }
+
+    private static function endInstallGuard(): void
+    {
+        if (isset($GLOBALS['nxb_update_guard']) && is_array($GLOBALS['nxb_update_guard'])) {
+            $GLOBALS['nxb_update_guard']['done'] = true;
         }
     }
 

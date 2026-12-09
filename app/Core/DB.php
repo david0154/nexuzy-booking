@@ -14,6 +14,61 @@ final class DB
 {
     private static ?PDO $pdo = null;
     private static int $transactionDepth = 0;
+    private static bool $reconnecting = false;
+
+    /**
+     * MySQL closes an idle connection (wait_timeout) and a long request then
+     * fails with "MySQL server has gone away". A software update copies files,
+     * runs migrations and takes a backup in one request, so this happens
+     * exactly there. The connection is re-opened and the statement retried
+     * once, which keeps the request alive instead of failing at the end.
+     */
+    private static function isLostConnection(PDOException $e): bool
+    {
+        $driverCode = (int) ($e->errorInfo[1] ?? 0);
+        if (in_array($driverCode, [2006, 2013, 2014, 2055], true)) {
+            return true;
+        }
+        $message = strtolower($e->getMessage());
+        foreach (['server has gone away', 'lost connection', 'broken pipe', 'error while sending', 'no connection to the server'] as $needle) {
+            if (strpos($message, $needle) !== false) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static function reconnect(): void
+    {
+        if (self::$reconnecting) {
+            return;
+        }
+        self::$reconnecting = true;
+        try {
+            self::$pdo = null;
+            self::$transactionDepth = 0;
+            self::pdo();
+            try {
+                Logger::warning('Database connection was lost and has been re-opened.');
+            } catch (\Throwable $e) {
+                // Logging must never block the retry.
+            }
+        } finally {
+            self::$reconnecting = false;
+        }
+    }
+
+    /**
+     * Keeps an idle connection fresh between long steps (file copies, backups).
+     */
+    public static function keepAlive(): void
+    {
+        try {
+            self::pdo()->query('SELECT 1');
+        } catch (PDOException $e) {
+            self::reconnect();
+        }
+    }
 
     public static function pdo(): PDO
     {
@@ -67,9 +122,19 @@ final class DB
 
     public static function run(string $sql, array $params = []): \PDOStatement
     {
-        $statement = self::pdo()->prepare($sql);
-        $statement->execute($params);
-        return $statement;
+        try {
+            $statement = self::pdo()->prepare($sql);
+            $statement->execute($params);
+            return $statement;
+        } catch (PDOException $e) {
+            if (!self::isLostConnection($e)) {
+                throw $e;
+            }
+            self::reconnect();
+            $statement = self::pdo()->prepare($sql);
+            $statement->execute($params);
+            return $statement;
+        }
     }
 
     public static function fetch(string $sql, array $params = []): ?array
@@ -146,8 +211,12 @@ final class DB
             return $result;
         } catch (\Throwable $e) {
             self::$transactionDepth--;
-            if (self::$transactionDepth === 0 && self::pdo()->inTransaction()) {
-                self::pdo()->rollBack();
+            try {
+                if (self::$transactionDepth === 0 && self::pdo()->inTransaction()) {
+                    self::pdo()->rollBack();
+                }
+            } catch (\Throwable $rollbackError) {
+                // A dropped connection already rolled the transaction back.
             }
             throw $e;
         }

@@ -87,10 +87,18 @@ final class UpdateController extends Controller
         }
 
         $user = Auth::user() ?? [];
-        $result = UpdateService::install(
-            (int) ($user['id'] ?? 0),
-            (string) ($user['email'] ?? '')
-        );
+        try {
+            $result = UpdateService::install(
+                (int) ($user['id'] ?? 0),
+                (string) ($user['email'] ?? '')
+            );
+        } catch (\Throwable $e) {
+            // The install must always answer with a reason on the updates page
+            // instead of the generic error screen.
+            \App\Core\Logger::error('Update install could not run: ' . $e->getMessage());
+            UpdateService::disableMaintenance();
+            $result = ['ok' => false, 'message' => 'The update could not run: ' . $e->getMessage()];
+        }
         Session::flash($result['ok'] ? 'success' : 'error', $result['message']);
 
         return Response::redirect('/admin/updates');

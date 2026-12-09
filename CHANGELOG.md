@@ -4,6 +4,35 @@ All notable changes to Nexuzy Booking are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.2.2] — 2026-12-09
+
+### Fixed — Install Update no longer fails when MySQL drops the connection
+
+- **The real cause of “Something went wrong” on Install Update.** The install
+  copies every application file, then writes its result to the database. On a
+  shared host that takes longer than MySQL's idle timeout, so the connection
+  was closed and the last write failed with `MySQL server has gone away`. The
+  files were already replaced, the rollback could not record itself, and the
+  page showed a generic error. A lost connection is now re-opened and the
+  statement is retried once, the connection is refreshed before the long steps,
+  and a status write that still fails can no longer fail the install.
+- **A connection that drops mid-request is no longer fatal.** Every query goes
+  through one place, so a re-opened connection also covers a long cron run, a
+  large export and the PMS push handler.
+
+### Fixed — an install that stops now says why
+
+- **No more bare “Something went wrong” on Install Update.** A host that runs
+  out of memory, hits its request time limit or kills the process used to leave
+  the administrator on a generic error page with maintenance mode still on and
+  the history stuck on “running”. The install now raises its memory limit, and
+  a guard records the real reason (fatal error text, or “the server stopped the
+  install request”) in the update history, in the log and in **Last attempt** on
+  the Software updates screen, and it clears maintenance mode.
+- **Every install failure reaches the updates screen.** Any error raised while
+  the install is starting is now returned as a message on that screen instead
+  of the generic error page.
+
 ## [1.2.1] — 2026-12-08
 
 ### Added — the same five looks as Nexuzy PMS
