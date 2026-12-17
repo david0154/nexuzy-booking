@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.3.0] — 2026-12-17
+
+### Fixed — Booking website AI and support chat
+
+- **AI support now works with OpenAI-compatible providers.** Settings → AI
+  support now uses the OpenAI-compatible Chat Completions API
+  (`POST {base URL}/chat/completions`, `Authorization: Bearer <key>`) instead of
+  the old Gemini Interactions endpoint and the invalid `gemini-4-carbon` model.
+  Choose Google Gemini, OpenAI, OpenRouter, Groq, Together AI, or a Custom base
+  URL (for example a local Ollama server). Google Gemini is the default with
+  model `gemini-2.5-flash`.
+- **New small on-site PHP support bot.** The support chat always works, even
+  when AI is switched off or the AI provider fails. It answers common guest
+  questions from hotel details, room types, amenities, policies and FAQ entries,
+  then points to Call, WhatsApp, Email or the Contact form when unsure.
+- **Support chat form always visible.** Guests can type a question on every
+  public page. External AI is used only when switched on and reachable.
+
 ## [1.2.9] — 2026-12-17
 
 ### Fixed — Continue to booking error

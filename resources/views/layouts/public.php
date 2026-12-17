@@ -15,7 +15,7 @@ $isStaff = $isStaff ?? \App\Core\Auth::isStaff();
 $isAdmin = $isAdmin ?? \App\Core\Auth::isAdmin();
 $aiEnabled = false;
 try {
-    $aiEnabled = \App\Services\GeminiService::enabled();
+    $aiEnabled = \App\Services\AiService::enabled();
 } catch (\Throwable $e) {
     $aiEnabled = false;
 }
@@ -241,17 +241,15 @@ $hotelJson = [
                 <?php if ($aiEnabled): ?>
                     Hello! Ask me about rooms, facilities or your stay. For booking confirmation or payment help, please contact the hotel team directly.
                 <?php else: ?>
-                    Hello! Our AI assistant is currently off. You can call, email or WhatsApp the hotel team using the options below.
+                    Hello! I am the hotel support assistant. Ask about rooms, check-in time, location or policies. For booking confirmation, contact the hotel team.
                 <?php endif; ?>
             </div>
         </div>
-        <?php if ($aiEnabled): ?>
-            <form class="support-panel__form" data-ai-form data-ai-endpoint="<?= e(url('ai/chat')) ?>">
-                <input type="text" name="message" maxlength="1500" placeholder="Type your question…" autocomplete="off" required aria-label="Your question">
-                <button type="submit" class="btn btn--primary btn--sm">Send</button>
-            </form>
-            <p class="support-panel__note">AI answers can be wrong. For room confirmation, contact the hotel.</p>
-        <?php endif; ?>
+        <form class="support-panel__form" data-ai-form data-ai-endpoint="<?= e(url('ai/chat')) ?>">
+            <input type="text" name="message" maxlength="1500" placeholder="Type your question…" autocomplete="off" required aria-label="Your question">
+            <button type="submit" class="btn btn--primary btn--sm">Send</button>
+        </form>
+        <p class="support-panel__note">Answers can be wrong. For room confirmation, contact the hotel.</p>
         <div class="support-panel__contact">
             <?php if ($supportPhone !== ''): ?><a href="tel:<?= e(preg_replace('/[^0-9+]/', '', $supportPhone)) ?>">Call hotel</a><?php endif; ?>
             <?php if ($supportWaNumber !== ''): ?><a href="https://wa.me/<?= e($supportWaNumber) ?>" target="_blank" rel="noopener">WhatsApp</a><?php endif; ?>
