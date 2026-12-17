@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.2.8] — 2026-12-17
+
+### Fixed — Software updates on active websites
+
+- **Install Update link / refresh no longer shows a 405 error.** Opening or
+  refreshing `/admin/updates/install` directly now returns to the Software
+  updates page with a clear message. Updates still install only from the
+  Update button with CSRF protection.
+- **Faster install on large active websites.** The database snapshot is now
+  taken only when the update package contains new migrations. Database dumps
+  are streamed directly to disk instead of being held in memory, reducing
+  install time and memory use on shared hosting.
+- **Shorter maintenance recovery.** An abandoned maintenance lock from a
+  killed install request is ignored after 15 minutes instead of one hour.
+- **Clear install progress and recovery.** The Install Update button disables
+  and shows progress while installing. A failed or staged package can be
+  discarded from the Software updates page before downloading again.
+
 All notable changes to Nexuzy Booking are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).

@@ -94,7 +94,7 @@ test('Version::isNewer compares semantic versions', static function (): void {
 test('PMS cumulative payment sync uses one idempotent advance ledger entry', static function (): void {
     $method = new ReflectionMethod(App\Services\BookingService::class, 'confirmFromPms');
     $source = file_get_contents($method->getFileName());
-    ok(is_string($source) && strpos($source, "'advance-total'") !== false, 'PMS cumulative advance references are stable for idempotency');
+    ok(is_string($source) && strpos($source, ':advance-total') !== false, 'PMS cumulative advance references are stable for idempotency');
     ok(is_string($source) && strpos($source, 'reportedPaid - (float) $bookingBefore[\'paid_amount\']') !== false, 'only the missing cumulative balance is imported');
 });
 
