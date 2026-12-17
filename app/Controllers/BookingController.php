@@ -49,12 +49,19 @@ final class BookingController extends Controller
 
         $availability = AvailabilityService::forRoomType((int) $roomType['id'], $checkIn, $checkOut);
         $acInfo = AvailabilityService::acInfo($roomType);
+        // A signed-in customer is a verified repeat guest candidate. Their
+        // loyalty tier and discount are shown before checkout.
+        $loyaltyUser = Auth::user() ?: [];
+        $loyaltyProfile = LoyaltyService::profileFor(
+            (string) ($loyaltyUser['name'] ?? ''), (string) ($loyaltyUser['email'] ?? ''),
+            isset($loyaltyUser['phone']) ? (string) $loyaltyUser['phone'] : '', Auth::id(), true
+        );
         $acQuotes = [];
         foreach (($acInfo['options'] ?: ['ac']) as $option) {
-            $acQuotes[$option] = PricingService::quote($roomType, $checkIn, $checkOut, $rooms, $adults, $children, null, $option);
+            $acQuotes[$option] = PricingService::quote($roomType, $checkIn, $checkOut, $rooms, $adults, $children, null, $option, $loyaltyProfile);
         }
         $selectedAc = $acInfo['options'][0] ?? 'ac';
-        $quote = $acQuotes[$selectedAc] ?? PricingService::quote($roomType, $checkIn, $checkOut, $rooms, $adults, $children);
+        $quote = $acQuotes[$selectedAc] ?? PricingService::quote($roomType, $checkIn, $checkOut, $rooms, $adults, $children, null, null, $loyaltyProfile);
         $roomType['media'] = AvailabilityService::media((int) $roomType['id']);
         $roomType['amenity_list'] = AvailabilityService::amenities($roomType);
 
@@ -70,6 +77,20 @@ final class BookingController extends Controller
         $availabilityMode = !$availability['known']
             ? 'none'
             : (($pmsOnline && !$availability['stale']) ? 'live' : 'cached');
+
+        $today = gmdate('Y-m-d');
+        $publicOffers = [];
+        try {
+            $publicOffers = DB::fetchAll(
+                'SELECT code, title, description, offer_details, discount_type, discount_value, max_discount, min_amount
+                 FROM coupons WHERE is_active = 1 AND show_on_website = 1
+                 AND (valid_from IS NULL OR valid_from <= ?) AND (valid_to IS NULL OR valid_to >= ?)
+                 ORDER BY id DESC LIMIT 4',
+                [$today, $today]
+            );
+        } catch (\Throwable $e) {
+            $publicOffers = [];
+        }
 
         return $this->view('booking/checkout', [
             'title' => 'Complete your booking — ' . App::hotel()['name'],
@@ -89,6 +110,7 @@ final class BookingController extends Controller
             'pmsOnline' => $pmsOnline,
             'availabilityMode' => $availabilityMode,
             'razorpayEnabled' => RazorpayService::enabled(),
+            'publicOffers' => $publicOffers,
             'bodyClass' => 'page-checkout',
         ]);
     }
