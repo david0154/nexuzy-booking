@@ -105,6 +105,12 @@ test('Queued email worker can retry recent failures after delivery configuration
     ok(is_string($source) && strpos($source, 'INTERVAL 7 DAY') !== false, 'retry selection is bounded to recent failed mail');
 });
 
+test('Booking checkout controller imports loyalty pricing service', static function (): void {
+    $source = (string) file_get_contents(NXB_ROOT . '/app/Controllers/BookingController.php');
+    ok(str_contains($source, 'use App\\Services\\LoyaltyService;'), 'BookingController must import App\\Services\\LoyaltyService');
+    ok(class_exists(App\Services\LoyaltyService::class), 'loyalty service must autoload');
+});
+
 test('Version manifest is readable and names the product', static function (): void {
     $all = App\Core\Version::all();
     same('Nexuzy Booking', $all['product'], 'manifest product');

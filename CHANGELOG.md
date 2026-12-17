@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.2.9] — 2026-12-17
+
+### Fixed — Continue to booking error
+
+- **Checkout page no longer shows “Something went wrong”.** The booking
+  controller used the loyalty pricing service without importing it, so opening
+  the checkout page after clicking **Continue to booking** stopped with a 500
+  error. The service is now imported and the checkout form opens normally.
+- **Regression test added** for the checkout controller import so this error
+  cannot return silently.
+
 ## [1.2.8] — 2026-12-17
 
 ### Fixed — Software updates on active websites
