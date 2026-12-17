@@ -93,6 +93,15 @@ final class AiService
             && self::endpoint() !== '';
     }
 
+    /**
+     * On/off switch for the on-site support chat widget. Defaults to on so
+     * existing websites keep the chat after an update.
+     */
+    public static function chatEnabled(): bool
+    {
+        return Settings::bool('support_chat_enabled', true);
+    }
+
     public static function apiKey(): string
     {
         $encrypted = (string) Settings::get('gemini_api_key', '');

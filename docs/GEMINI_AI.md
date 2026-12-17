@@ -14,11 +14,15 @@ writes coupon promotion details. Both use any **OpenAI-compatible** provider:
 No API key is shipped with the website — the hotel adds its own key in the
 admin panel.
 
-## Small on-site PHP support bot (always on)
+## Small on-site PHP support bot
 
-The support chat always works. When external AI is off or fails, a small
-on-site PHP bot (`app/Services/SupportBotService.php`) answers from the hotel's
-own information. It does not need an API key or internet connection.
+The support chat has its own on/off switch in **Admin → Settings → AI support**:
+**Show the support chat on the website**. It is on by default. When it is off,
+the chat button and panel are hidden and `POST /ai/chat` returns 403.
+
+When the chat is on and external AI is off or fails, a small on-site PHP bot
+(`app/Services/SupportBotService.php`) answers from the hotel's own
+information. It does not need an API key or internet connection.
 
 It answers about:
 
@@ -45,8 +49,9 @@ Contact form.
 5. Paste the **API key**.
 6. Check the **Model** name for the chosen provider.
 7. Set **Chat request limit per visitor per hour** (1–200, default 20).
-8. Tick **Use external AI for the support chat** and save.
-9. Click **Test AI connection**. A reply of `OK` confirms the key works.
+8. Tick **Show the support chat on the website** to show the chat button.
+9. Tick **Use external AI for the support chat** and save.
+10. Click **Test AI connection**. A reply of `OK` confirms the key works.
 
 The API key is encrypted with the application key before it is stored in the
 `settings` table. It is never printed back into HTML or JavaScript. Leaving the

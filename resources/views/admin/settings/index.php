@@ -799,11 +799,12 @@ $aiEnabled = \App\Core\Settings::bool('gemini_enabled', false);
 $aiKeyStored = \App\Services\AiService::apiKeyIsStored();
 $aiProvider = \App\Services\AiService::provider();
 $aiInfo = \App\Services\AiService::providerInfo($aiProvider);
+$supportChatEnabled = \App\Services\AiService::chatEnabled();
 ?>
 <div class="a-card" id="ai">
     <div class="a-card__head">
         <h2>AI support</h2>
-        <span class="badge badge--<?= $aiEnabled && $aiKeyStored ? 'success' : 'muted' ?>">AI <?= $aiEnabled && $aiKeyStored ? 'ON' : 'OFF' ?></span>
+        <span class="badge badge--<?= $supportChatEnabled ? 'success' : 'muted' ?>">Chat <?= $supportChatEnabled ? 'ON' : 'OFF' ?></span>
     </div>
     <form method="post" action="<?= e(url('admin/settings/ai')) ?>">
         <input type="hidden" name="_token" value="<?= e($csrf) ?>">
@@ -816,9 +817,13 @@ $aiInfo = \App\Services\AiService::providerInfo($aiProvider);
                 The key is stored encrypted and is never shown again.
             </p>
             <p class="hint" style="margin-bottom:1rem">
-                The small on-site PHP support bot always works, even when AI is off or unreachable.
+                When the support chat is on, the small on-site PHP support bot answers even if AI is off or unreachable.
                 It answers common questions from your hotel details, rooms, amenities and FAQ entries.
             </p>
+            <label class="checkbox" style="margin-bottom:.6rem">
+                <input type="checkbox" name="support_chat_enabled" value="1" <?= $supportChatEnabled ? 'checked' : '' ?>>
+                <span>Show the support chat on the website<br><span class="hint">When off, the chat button, chat panel and /ai/chat stop for all visitors.</span></span>
+            </label>
             <label class="checkbox" style="margin-bottom:1rem">
                 <input type="checkbox" name="gemini_enabled" value="1" <?= $aiEnabled ? 'checked' : '' ?>>
                 <span>Use external AI for the support chat<br><span class="hint">When off, the on-site PHP support bot answers guests.</span></span>

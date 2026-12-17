@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.3.1] — 2026-12-17
+
+### Added — Support chat on/off switch
+
+- **Support chat can be switched off.** Settings → AI support now has a
+  **Show the support chat on the website** checkbox. When it is off, the chat
+  button and panel are hidden on every public page, and `POST /ai/chat`
+  returns 403. The switch is separate from external AI, so the hotel can keep
+  the free local support bot on while AI is off, or hide the chat completely.
+- The switch is on by default, so existing websites keep the chat after update.
+
 ## [1.3.0] — 2026-12-17
 
 ### Fixed — Booking website AI and support chat

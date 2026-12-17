@@ -14,10 +14,13 @@ $currentPath = $currentPath ?? ('/' . ltrim((string) parse_url((string) ($_SERVE
 $isStaff = $isStaff ?? \App\Core\Auth::isStaff();
 $isAdmin = $isAdmin ?? \App\Core\Auth::isAdmin();
 $aiEnabled = false;
+$supportChatEnabled = true;
 try {
     $aiEnabled = \App\Services\AiService::enabled();
+    $supportChatEnabled = $supportChatEnabled && \App\Services\AiService::chatEnabled();
 } catch (\Throwable $e) {
     $aiEnabled = false;
+    $supportChatEnabled = false;
 }
 $supportWaNumber = preg_replace('/[^0-9]/', '', (string) ($hotel['whatsapp_number'] ?? ($hotel['phone'] ?? '')));
 $supportPhone = trim((string) ($hotel['phone'] ?? ''));
@@ -227,6 +230,7 @@ $hotelJson = [
     </div>
 </footer>
 
+<?php if ($supportChatEnabled): ?>
 <div class="support-widget" data-support-widget>
     <button type="button" class="support-widget__toggle" data-support-toggle aria-expanded="false" aria-controls="support-panel">
         <span aria-hidden="true">💬</span> Support
@@ -258,6 +262,7 @@ $hotelJson = [
         </div>
     </section>
 </div>
+<?php endif; ?>
 
 <script src="<?= e(asset('js/site.js')) ?>" defer></script>
 <?php if ($gaId !== ''): ?>

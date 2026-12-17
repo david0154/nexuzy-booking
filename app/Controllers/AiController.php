@@ -16,6 +16,13 @@ final class AiController extends Controller
 {
     public function chat(Request $request): Response
     {
+        if (!AiService::chatEnabled()) {
+            return $this->json([
+                'success' => false,
+                'error' => 'Support chat is switched off. Please use the contact page to reach the hotel team.',
+            ], 403);
+        }
+
         $key = 'ai-chat:' . $request->ip();
         $limit = AiService::rateLimit();
         if (RateLimit::tooManyAttempts($key, $limit, 3600)) {

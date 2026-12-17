@@ -447,6 +447,8 @@ test('On-site PHP support bot replies without an API key', static function (): v
     ok(strpos($source, '<?php if ($aiEnabled): ?>\n            <form') === false, 'support chat form is shown even when external AI is off');
     $controller = (string) file_get_contents(NXB_ROOT . '/app/Controllers/AiController.php');
     ok(str_contains($controller, 'SupportBotService::reply'), 'AI controller falls back to the local support bot');
+    ok(str_contains($source, 'supportChatEnabled'), 'support chat has an on/off switch in the public layout');
+    ok(str_contains($controller, 'AiService::chatEnabled()'), 'AI endpoint rejects requests when support chat is off');
 });
 
 echo "Nexuzy Booking test suite\n";

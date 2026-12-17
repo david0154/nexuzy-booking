@@ -595,10 +595,12 @@ final class SettingController extends Controller
         }
         $limit = max(1, min(200, (int) $request->input('gemini_rate_limit', 20)));
         $enabled = $request->boolean('gemini_enabled');
+        $chatEnabled = $request->boolean('support_chat_enabled');
         Settings::setMany([
             'ai_provider' => $provider,
             'ai_base_url' => $baseUrl,
             'gemini_enabled' => $enabled ? '1' : '0',
+            'support_chat_enabled' => $chatEnabled ? '1' : '0',
             'gemini_model' => $model,
             'gemini_rate_limit' => (string) $limit,
         ]);
@@ -607,7 +609,7 @@ final class SettingController extends Controller
         } else {
             Session::flash('success', 'AI support settings saved.');
         }
-        Logger::activity('settings.ai', 'settings', null, ['enabled' => $enabled, 'provider' => $provider, 'model' => $model, 'limit' => $limit]);
+        Logger::activity('settings.ai', 'settings', null, ['enabled' => $enabled, 'chat_enabled' => $chatEnabled, 'provider' => $provider, 'model' => $model, 'limit' => $limit]);
         return Response::redirect('/admin/settings#ai');
     }
 
