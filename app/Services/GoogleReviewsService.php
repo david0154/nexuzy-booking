@@ -99,9 +99,12 @@ final class GoogleReviewsService
             $fetchedAt = (int) ($cached['fetched_at'] ?? 0);
             $ok = (bool) ($cached['ok'] ?? false);
             $failedAt = (int) ($cached['failed_at'] ?? 0);
-            $ttl = $ok ? self::CACHE_TTL : self::FAILURE_TTL;
             $recentFailure = $failedAt > 0 && (time() - $failedAt) < self::FAILURE_TTL;
-            if ($fetchedAt > 0 && (time() - $fetchedAt) < $ttl && (!$recentFailure || !$ok)) {
+            $freshSuccess = $ok && $fetchedAt > 0 && (time() - $fetchedAt) < self::CACHE_TTL;
+            $freshFailure = !$ok && $fetchedAt > 0 && (time() - $fetchedAt) < self::FAILURE_TTL;
+            // While a recent Google failure is throttled, keep serving the last
+            // good reviews even after the 6-hour freshness window.
+            if ($freshSuccess || $freshFailure || ($ok && $recentFailure)) {
                 $fromCache = self::fromCache($cached, $limit);
                 if ($recentFailure && $ok) {
                     $fromCache['stale'] = true;

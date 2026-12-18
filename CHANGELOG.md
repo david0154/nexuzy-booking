@@ -2,6 +2,18 @@
 
 ## [1.3.1] — 2026-12-18
 
+### Fixed — Public pages crash without the PHP DOM extension
+
+- **About, Restaurant and policy pages no longer show "Something went wrong".**
+  `HtmlSanitizer` checked `class_exists(\DOMDocument)` with an unquoted class
+  name. On servers without the DOM extension PHP raised
+  `Undefined constant "DOMDocument"`, so `/about`, `/restaurant` and every
+  policy page returned HTTP 500. The check now uses string class names and falls
+  back to the plain-text sanitizer when DOM is missing.
+- **Google reviews cache throttle.** After a failed Google refresh, the last
+  saved reviews stay on the website for the 30-minute retry window instead of
+  hitting Google on every page load.
+
 ### Added — Policies, Google reviews, admin images, settings tabs and SEO
 
 - **Policy pages fixed.** `/booking-policy`, `/cancellation`, `/refund`,
