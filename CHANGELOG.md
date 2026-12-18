@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.3.1] — 2026-12-18
+## [1.3.2] — 2026-12-18
 
 ### Fixed — Public pages crash without the PHP DOM extension
 
@@ -13,6 +13,8 @@
 - **Google reviews cache throttle.** After a failed Google refresh, the last
   saved reviews stay on the website for the 30-minute retry window instead of
   hitting Google on every page load.
+
+## [1.3.1] — 2026-12-18
 
 ### Added — Policies, Google reviews, admin images, settings tabs and SEO
 
