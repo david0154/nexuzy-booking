@@ -703,6 +703,23 @@ test('Website date adjustment is applied per night and PDF matches the booking t
     same('₹4,680.00', $map['Balance due'] ?? null, 'balance due');
 });
 
+test('Website booking sends the price breakdown to PMS and keeps its own total after confirmation', static function (): void {
+    $pms = (string) file_get_contents(NXB_ROOT . '/app/Services/PmsService.php');
+    foreach (["'room_total' => (float) (\$booking['room_total'] ?? 0)",
+              "'original_room_total' =>",
+              "'website_price_adjustment' =>",
+              "'discount_total' =>",
+              "'tax_total' =>",
+              "'total_amount' => (float) \$booking['total_amount']"] as $needle) {
+        ok(str_contains($pms, $needle), 'PMS reservation payload must include ' . $needle);
+    }
+    $bookingService = (string) file_get_contents(NXB_ROOT . '/app/Services/BookingService.php');
+    ok(str_contains($bookingService, "(float) \$booking['total_amount'] <= 0"), 'PMS confirmation must not replace a stored website total');
+    ok(!str_contains($bookingService, "\$extra['tax_total'] = isset(\$payload['tax_total'])"), 'PMS confirmation must not replace the website tax total');
+    $paymentService = (string) file_get_contents(NXB_ROOT . '/app/Services/PaymentService.php');
+    ok(str_contains($paymentService, "'room_total' => (float) (\$booking['room_total'] ?? 0)"), 'payment events also send the website price breakdown');
+});
+
 test('Booking invoice, voucher and receipt PDFs stay on one page with signature and footer', static function (): void {
     $docs = (string) file_get_contents(NXB_ROOT . '/app/Services/DocumentService.php');
     ok(!str_contains($docs, '->qr('), 'booking documents do not draw a verification QR');
