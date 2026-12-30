@@ -1,5 +1,80 @@
 # Changelog
 
+## [1.4.6] — 2026-12-29
+
+### Fixed — Nexuzy Sea check availability dropdown text
+
+- **Room cooling options are readable.** The Room cooling dropdown (AC or Non-AC, AC, Non-AC) and the other check availability dropdowns on the Nexuzy Sea theme now use white text on a deep sea-blue list, with a gold highlight for the selected item. Before, the option text was black on a dark list and looked invisible.
+
+### Changed — guest login page
+
+- **Staff sign-in link removed from the public login page.** Hotel staff open the admin area directly by typing the hotel domain followed by `/admin` (for example `https://hotel.example/admin`). The admin route keeps its own sign-in, rate limiting, audit logging and two-factor check.
+- **Google sign-in is now the first and largest option.** The login and register pages show a wide **Continue with Google** button above the email form, with the four-colour Google G logo, clearer wording and an “or continue with email” divider.
+
+### Added — Nexuzy Sea theme
+
+- **New "Nexuzy Sea" website theme.** The theme is built from the supplied Nexuzy Sea design: sea glass colours, gold accents, Jost type, wave dividers, animated sea life, beach footer, reveal animations, gallery lightbox, testimonial slider and back-to-top button. It is selected under Admin → Settings → Branding → Website theme.
+- **Optimised and mobile safe.** The stylesheet and script load only when the theme is selected, motion respects `prefers-reduced-motion`, animations reduce on small screens, and the heavy animation library loads late from a CDN so the site and booking form work without it. Only the used theme assets (CSS, JS, icon sprite and licence) are shipped.
+- **Default look matches the supplied preview.** Nexuzy Sea is now the default theme when no theme is saved. A hotel without an uploaded logo shows the text hotel name like the theme preview instead of the placeholder logo image. The sea header theme toggle is visible with a light border and gold icon on the dark header.
+
+### Added — homepage AC / Non-AC room prices
+
+- **Admin choice for homepage room prices.** Admin → Settings → Website display has a new **Homepage room price** setting: show **AC and Non-AC prices**, **AC price only** or **Non-AC price only**. Default shows both.
+- **Room cards follow the choice.** Homepage room cards compute the date-adjusted website quote for each cooling type the category sells. Both mode shows an AC row and a Non-AC row; single mode shows the chosen price and falls back to the regular price when the category has no such option. Prices still use PMS availability rates and website date adjustments.
+
+### Fixed — central diagnostics from the PHP website
+
+- **HTTPS transport fix.** The Booking diagnostics agent now finds a system CA bundle when `curl.cainfo` / `openssl.cafile` is missing and falls back to the stream transport when cURL fails. This targets hosts where local HTTP tests pass but requests to `https://ncds.nexuzy.in` fail at TLS setup, so enrollment never completes and no signal reaches central.
+- **Confirmed PHP agent path.** Booking sends diagnostics from PHP (`app/Services/DiagnosticsAgent.php`) through enrollment, signed heartbeat, health snapshots and queued event flush; there is no browser-only diagnostics code. The integration test against the central server passes for Booking PHP enrollment, signed events, redaction and offline recovery.
+
+### Fixed — website backup and update installation on large sites
+
+- **Backups no longer time out or run out of memory.** The database dump is streamed to disk row by row with an unbuffered query, compressed in chunks and encrypted in chunks. A large site database no longer has to fit in PHP memory. Full backups also add the dump file straight into the ZIP instead of holding it in memory.
+- **Backups work without OpenSSL.** When the PHP OpenSSL extension is missing, the encrypted option is skipped and a normal gzip backup is written instead of failing. A saved backup password still requires OpenSSL and says so clearly.
+- **Update install no longer leaves history stuck on "Running".** The install shutdown guard now writes the failure reason and completed time to the `update_history` row, and stale running rows older than 10 minutes are closed automatically when no install holds the lock. A previous running row is also closed when a new attempt starts.
+- **Faster update install.** Files that did not change are skipped, the file backup uses hard links when the host supports them, and rollback replaces files safely so a backup keeps the old bytes.
+- **Stale maintenance lock.** A maintenance lock older than 15 minutes with no running install is ignored, as the site already said.
+
+### Added — remote backup destinations in Admin → Backups
+
+- **FTP / FTPS** (plain FTP, explicit TLS and implicit TLS) with automatic folder creation.
+- **Amazon S3**, **DigitalOcean Spaces**, **Oracle Cloud (OCI) Object Storage**, **Google Cloud Storage** and any **other S3-compatible storage** using signed requests (AWS Signature V4) with automatic region and endpoint defaults.
+- **Google Drive** with OAuth refresh-token upload to My Drive or a chosen folder.
+- **Automatic copy after each backup** switch, a **Test connection** button, and an **Upload to …** button on each backup row.
+- Credentials are stored encrypted and never shown back in the browser. Remote upload results are shown in a separate history table.
+- Migration `0013_backup_remote_logs.sql` adds the remote copy history table; the page also creates it on demand.
+- Backup status and failure reason now show in the backup history table, and failed rows no longer show a broken Download link.
+
+### Improved — all online payment gateways work the same way
+
+- **Automatic refunds for Cashfree and Paytm**, like Razorpay, when a paid booking is cancelled or rejected. Cashfree uses the Refunds API; Paytm uses the Refund Apply API with the same checksum signing.
+- **Admin Payments and Refunds** can filter and label Razorpay, Cashfree and Paytm, and the reconcile button covers all enabled gateways.
+- **Checkout wording** now says the payment gateway's secure checkout instead of naming only Razorpay.
+
+### Fixed — website updates no longer fail on retry
+
+- **The updater picks the correct package.** Only a `Nexuzy-Booking-*-cpanel.zip` asset is ever selected. PMS packages and source zips from a mixed release list are ignored.
+- **Releases still uploading are skipped.** The check and download look through the release list for the newest published release that actually carries a Booking package, instead of failing on the newest release while its assets are still uploading.
+- **Fresh download metadata.** Download reads GitHub fresh instead of a cached answer, so a package that finished uploading a few seconds ago is found at once. The normal check cache is longer, to avoid the unauthenticated GitHub rate limit after repeated clicks.
+- **Clear messages.** If no Booking package is published yet, the update screen says so and tells you to wait for the assets and try again.
+
+### Added — Cashfree and Paytm payment gateways
+
+- **Cashfree** (sandbox and live) with server-created orders, hosted checkout, server-side order status and amount check, and an HMAC-SHA256 verified webhook at `/webhooks/cashfree`.
+- **Paytm** (staging and live) with checksum-signed transaction init, Paytm JS Checkout, server-side Transaction Status API check, and callback checksum verification.
+- **Gateway choice at checkout.** Guests pick any gateway the hotel has switched on. Cashfree and Paytm secrets are stored encrypted and never sent to the browser.
+- **Admin switches.** Settings → Payments has separate Razorpay, Cashfree and Paytm on/off switches, mode (test/live), keys and webhook URL. A key/mode mismatch (for example live keys in test mode) is flagged.
+- **Migration `0012_payment_gateways.sql`** widens `payments.gateway` to text so Cashfree and Paytm rows can be saved. Reconciliation and the payment cron cover all three gateways.
+
+### Improved — website UI and support
+
+- Payment page has a gateway picker, test-mode notice and trust points.
+- Support chat has quick-question chips (check-in, rooms and prices, cancellation, payment help) and the support bot understands Cashfree and Paytm questions.
+
+### Notes
+
+- Booking website version is 1.4.6.
+
 ## [1.4.5] — 2026-12-28
 
 ### Room QR reviews on the website, clean public review cards

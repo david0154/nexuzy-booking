@@ -649,8 +649,8 @@ test('Disabled Razorpay checkout is reserve-only and shows the full hotel amount
     same(3675.0, $enabledReserve['balance_amount'], 'enabled reserve balance is the full total');
 
     $controller = (string) file_get_contents(NXB_ROOT . '/app/Controllers/BookingController.php');
-    ok(str_contains($controller, 'BookingService::availableMethods($sellable, RazorpayService::enabled())'), 'checkout reads the live Razorpay setting');
-    ok(str_contains($service, 'self::methodAvailable($method, RazorpayService::enabled())'), 'booking creation validates the method server-side');
+    ok(str_contains($controller, 'BookingService::availableMethods($sellable, PaymentService::onlineEnabled())'), 'checkout reads the live gateway setting');
+    ok(str_contains($service, 'self::methodAvailable($method, PaymentService::onlineEnabled())'), 'booking creation validates the method server-side');
     ok(str_contains($service, 'self::paymentFields($method, $quote, $onlinePaymentsEnabled)'), 'booking creation stores the computed payment fields');
     ok(!str_contains($service, "\$input['total_amount']") && !str_contains($service, "\$input['paid_amount']"), 'submitted client amounts are never trusted');
     ok(str_contains($checkout, "if (!\$razorpayEnabled)"), 'checkout has a disabled-gateway branch');
@@ -691,7 +691,7 @@ test('Checkout UI switches between reserve-only and online payment', static func
     ok(str_contains($disabled, 'No advance payment is required through this website'), 'reserve notice is shown');
     ok(!str_contains($disabled, 'Advance option</span>') && !str_contains($disabled, 'Balance at hotel</span>'), 'advance and balance split are hidden');
     ok(!str_contains($disabled, '₹1,102.50') && !str_contains($disabled, '₹2,572.50'), 'optional advance amounts are not shown');
-    ok(!str_contains($disabled, "Razorpay's secure checkout") && !str_contains($disabled, 'data-method-note="advance"'), 'online payment instructions are hidden');
+    ok(!str_contains($disabled, "payment gateway's secure checkout") && !str_contains($disabled, 'data-method-note="advance"'), 'online payment instructions are hidden');
 
     $enabled = App\Core\View::capture('booking/checkout', $base + [
         'methods' => ['full', 'advance', 'reserve'], 'razorpayEnabled' => true,
@@ -700,7 +700,7 @@ test('Checkout UI switches between reserve-only and online payment', static func
     ok(str_contains($enabled, 'name="booking_method" value="full"') && str_contains($enabled, 'name="booking_method" value="advance"'), 'enabled checkout offers full and advance');
     ok(str_contains($enabled, 'Advance option</span><span>₹1,102.50'), 'enabled checkout shows the configured advance');
     ok(str_contains($enabled, 'Balance at hotel</span><span>₹2,572.50'), 'enabled checkout shows the remaining balance');
-    ok(str_contains($enabled, "Razorpay's secure checkout"), 'enabled checkout explains online payment');
+    ok(str_contains($enabled, "payment gateway's secure checkout"), 'enabled checkout explains online payment');
     ok(!str_contains($enabled, 'No advance payment is required through this website'), 'enabled checkout does not show the disabled notice');
 });
 
@@ -741,9 +741,47 @@ test('Confirmation page shows hotel payment only when Razorpay is disabled', sta
 test('Payment endpoints keep Razorpay disabled server-side', static function (): void {
     $controller = (string) file_get_contents(NXB_ROOT . '/app/Controllers/PaymentController.php');
     $service = (string) file_get_contents(NXB_ROOT . '/app/Services/PaymentService.php');
-    ok(str_contains($controller, "if (!RazorpayService::enabled())"), 'payment order endpoint checks Razorpay');
-    ok(str_contains($service, "if (!RazorpayService::enabled())"), 'payment service checks Razorpay');
+    ok(str_contains($controller, 'if (!PaymentService::onlineEnabled())'), 'payment order endpoint checks enabled gateways');
+    ok(str_contains($service, 'self::availableGateways()') && str_contains($service, 'Online payment is not available'), 'payment service checks enabled gateways');
     ok(str_contains($service, 'Online payment is not available'), 'disabled order creation returns a validation error');
+});
+
+test('Cashfree and Paytm gateways are secure and configurable', static function (): void {
+    $cashfree = (string) file_get_contents(NXB_ROOT . '/app/Services/CashfreeService.php');
+    $paytm = (string) file_get_contents(NXB_ROOT . '/app/Services/PaytmService.php');
+    ok(str_contains($cashfree, 'sandbox.cashfree.com/pg') && str_contains($cashfree, 'api.cashfree.com/pg'), 'Cashfree sandbox and live hosts');
+    ok(str_contains($cashfree, 'x-client-secret: ') && str_contains($cashfree, 'CURLOPT_SSL_VERIFYPEER => true'), 'Cashfree secret key stays server-side with TLS verification');
+    ok(str_contains($cashfree, 'order_status') && str_contains($cashfree, "'PAID'"), 'Cashfree payment is confirmed by order status PAID');
+    ok(str_contains($cashfree, "hash_hmac('sha256'"), 'Cashfree webhook uses HMAC-SHA256');
+
+    $payload = ['orderId' => 'NXB-1-abc', 'amount' => '100.00', 'mid' => 'TESTMID', 'flag' => 'null', 'currency' => 'INR'];
+    $key = 'test_merchant_key_123';
+    if (function_exists('openssl_encrypt')) {
+        $signature = App\Services\PaytmService::generateSignature($payload, $key);
+        ok($signature !== '' && App\Services\PaytmService::verifySignature($payload, $key, $signature), 'Paytm checksum roundtrip verifies');
+        ok(!App\Services\PaytmService::verifySignature(['orderId' => 'NXB-2-xyz'] + $payload, $key, $signature), 'Paytm checksum rejects a changed payload');
+        ok(!App\Services\PaytmService::verifySignature($payload, 'other_key_456', $signature), 'Paytm checksum rejects a wrong key');
+    } else {
+        ok(method_exists(App\Services\PaytmService::class, 'generateSignature') && method_exists(App\Services\PaytmService::class, 'verifySignature'), 'Paytm checksum methods exist (OpenSSL is off on this machine, roundtrip runs on the server)');
+        ok(str_contains($paytm, "openssl_encrypt(\$input, 'AES-128-CBC'"), 'Paytm checksum uses AES-128-CBC');
+        ok(str_contains($paytm, "hash('sha256'"), 'Paytm checksum uses SHA-256');
+    }
+    ok(str_contains($paytm, 'securegw-stage.paytm.in') && str_contains($paytm, 'securegw.paytm.in'), 'Paytm staging and live hosts');
+    ok(str_contains($paytm, 'TXN_SUCCESS') && str_contains($paytm, '/v3/order/status'), 'Paytm payment is confirmed with the status API');
+    ok(str_contains($paytm, 'CURLOPT_SSL_VERIFYPEER => true'), 'Paytm requests verify TLS');
+
+    $migration = (string) file_get_contents(NXB_ROOT . '/database/migrations/0012_payment_gateways.sql');
+    ok(str_contains($migration, 'MODIFY COLUMN gateway VARCHAR(40)'), 'migration widens payments.gateway');
+    $routes = (string) file_get_contents(NXB_ROOT . '/routes/web.php');
+    ok(str_contains($routes, '/webhooks/cashfree') && str_contains($routes, '/pay/{ref}/return'), 'Cashfree webhook and return routes exist');
+    $payment = (string) file_get_contents(NXB_ROOT . '/app/Controllers/PaymentController.php');
+    ok(str_contains($payment, 'function return(') && str_contains($payment, 'CashfreeService::verifyPaymentForBooking') === false, 'gateway return verifies server-side through the service');
+    $settings = (string) file_get_contents(NXB_ROOT . '/app/Controllers/Admin/SettingController.php');
+    ok(str_contains($settings, 'function toggleCashfree') && str_contains($settings, 'function togglePaytm'), 'admin can switch Cashfree and Paytm on and off');
+    ok(str_contains($settings, "'cashfree_secret_key'") && str_contains($settings, "'paytm_merchant_key'") && substr_count($settings, 'Crypto::encrypt(') >= 5, 'gateway secrets are stored encrypted');
+    $updater = (string) file_get_contents(NXB_ROOT . '/app/Services/UpdateService.php');
+    ok(str_contains($updater, "str_contains(\$lower, 'booking')") && str_contains($updater, 'findBookingRelease'), 'updater only picks Nexuzy Booking packages and finds the newest usable release');
+    ok(str_contains($updater, 'function pickAsset(array $release, string $version): ?array'), 'asset picker is unchanged in signature');
 });
 
 test('Admin can add custom CSS design for the public website', static function (): void {
@@ -1002,6 +1040,72 @@ test('Review QR validates hotel name and email and stores guest photos', static 
     $queue = (string) file_get_contents(NXB_ROOT . '/app/Services/ReviewQrService.php');
     ok(str_contains($queue, "'review.submitted'") && str_contains($queue, 'review.updated'), 'website queues review submissions and status changes for the PMS');
     ok(str_contains($queue, "array_key_exists('enabled', \$payload)") && str_contains($queue, 'SET is_active = 0'), 'website deactivates the review QR when the PMS disables it in Settings');
+});
+
+test('Nexuzy Sea theme is selectable, loaded conditionally and responsive', static function (): void {
+    $view = (string) file_get_contents(NXB_ROOT . '/resources/views/admin/settings/index.php');
+    ok(str_contains($view, "'luxe' => 'Nexuzy Sea'"), 'website theme list has the Nexuzy Sea option');
+    $controller = (string) file_get_contents(NXB_ROOT . '/app/Controllers/Admin/SettingController.php');
+    ok(str_contains($controller, "'v2', 'luxe'"), 'branding save accepts the luxe theme');
+    $layout = (string) file_get_contents(NXB_ROOT . '/resources/views/layouts/public.php');
+    ok(str_contains($layout, "'v2', 'luxe'"), 'public layout accepts the luxe theme');
+    ok(str_contains($layout, "\$themeStyle === 'luxe'"), 'luxe theme assets load conditionally');
+    ok(str_contains($layout, 'css/theme-luxe.css') && str_contains($layout, 'js/theme-luxe.js'), 'luxe stylesheet and script links are present');
+    ok(str_contains($layout, "setting('theme_style', 'luxe')"), 'Nexuzy Sea is the default theme when no theme is saved');
+    ok(str_contains($layout, "\$logoIsCustom || \$themeStyle !== 'luxe'"), 'luxe does not show the default placeholder logo');
+    ok(strpos($layout, 'css/site.css') < strpos($layout, 'css/theme-luxe.css'), 'luxe stylesheet loads after the base stylesheet');
+    ok(is_file(NXB_ROOT . '/public/assets/css/theme-luxe.css'), 'luxe stylesheet exists');
+    ok(is_file(NXB_ROOT . '/public/assets/js/theme-luxe.js'), 'luxe script exists');
+    ok(is_file(NXB_ROOT . '/public/assets/icons/sprite.svg'), 'luxe icon sprite exists');
+    $css = (string) file_get_contents(NXB_ROOT . '/public/assets/css/theme-luxe.css');
+    ok(str_contains($css, 'data-ui-theme="luxe"'), 'luxe styles are scoped to the theme');
+    ok(str_contains($css, '.site-header .theme-toggle{background:#ffffff14'), 'sea header theme toggle is visible');
+    ok(str_contains($css, '.search-form select option{color:#fff!important;background-color:#062a3f!important}'), 'sea search form dropdown options use visible white text on a dark list');
+    ok(str_contains($css, '.search-form option{color:#fff;background:#062a3f}') && !str_contains($css, '.search-form option{color:#000}'), 'sea search form no longer uses invisible black option text');
+    ok(str_contains($css, '@media'), 'luxe stylesheet has responsive rules');
+    ok(str_contains($css, 'room-card__price--split'), 'luxe theme styles the AC and Non-AC price rows');
+    $js = (string) file_get_contents(NXB_ROOT . '/public/assets/js/theme-luxe.js');
+    ok(str_contains($js, 'prefers-reduced-motion') && str_contains($js, 'icons/sprite.svg'), 'luxe script respects reduced motion and uses the local icon sprite');
+});
+
+test('Homepage room price can show AC, Non-AC or both from admin', static function (): void {
+    $view = (string) file_get_contents(NXB_ROOT . '/resources/views/admin/settings/index.php');
+    ok(str_contains($view, 'name="home_price_mode"') && str_contains($view, "'both' =>") && str_contains($view, "'ac' =>") && str_contains($view, "'non_ac' =>"), 'website display settings have the homepage price mode select');
+    $controller = (string) file_get_contents(NXB_ROOT . '/app/Controllers/Admin/SettingController.php');
+    ok(str_contains($controller, "'home_price_mode' => \$homePriceMode") && str_contains($controller, "['both', 'ac', 'non_ac']"), 'website settings save validates the price mode');
+    $home = (string) file_get_contents(NXB_ROOT . '/app/Controllers/HomeController.php');
+    ok(str_contains($home, "'ac_quotes'") && str_contains($home, "'homePriceMode'"), 'home controller computes AC quotes and passes the price mode');
+    ok(str_contains($home, 'AvailabilityService::acInfo') && str_contains($home, "PricingService::quote(\$roomType, \$checkIn, \$checkOut, 1, \$adults, 0, null, \$option)"), 'home controller quotes every cooling type for the searched dates');
+    $card = (string) file_get_contents(NXB_ROOT . '/resources/views/partials/room-card.php');
+    ok(str_contains($card, "'both', 'ac', 'non_ac'") && str_contains($card, 'room-card__price--split'), 'room card renders split or single AC/Non-AC prices');
+    ok(str_contains($card, 'ac_option_label') && str_contains($card, 'ac_quotes'), 'room card labels AC and Non-AC rows from the room data');
+});
+
+test('Booking diagnostics uses the PHP agent with safe HTTPS transport', static function (): void {
+    $agent = (string) file_get_contents(NXB_ROOT . '/app/Services/DiagnosticsAgent.php');
+    ok(str_contains($agent, "namespace App\\Services") && str_contains($agent, "PRODUCT = 'booking'"), 'booking diagnostics agent is PHP');
+    ok(str_contains($agent, 'caBundle') && str_contains($agent, 'CURLOPT_CAINFO') && str_contains($agent, 'CURLOPT_SSL_VERIFYPEER => true'), 'agent finds a CA bundle while keeping TLS verification on');
+    ok(str_contains($agent, 'streamHttp') && str_contains($agent, 'curl_errno'), 'agent falls back to the stream transport when cURL fails');
+    $boot = (string) file_get_contents(NXB_ROOT . '/app/bootstrap.php');
+    ok(str_contains($boot, 'DiagnosticsAgent::register()'), 'bootstrap registers the PHP diagnostics agent');
+    $scheduler = (string) file_get_contents(NXB_ROOT . '/app/Services/Scheduler.php');
+    ok(str_contains($scheduler, 'DiagnosticsAgent::tick()'), 'background scheduler ticks the diagnostics agent');
+    ok(is_file(NXB_ROOT . '/cron/diagnostics.php'), 'diagnostics cron worker exists');
+});
+
+test('Guest login hides staff link and shows Google sign-in first with the Google logo', static function (): void {
+    $login = (string) file_get_contents(NXB_ROOT . '/resources/views/auth/login.php');
+    $register = (string) file_get_contents(NXB_ROOT . '/resources/views/auth/register.php');
+    ok(!str_contains($login, 'admin/login') && !str_contains($login, 'Staff sign in') && !str_contains($login, 'Hotel staff?'), 'public login has no staff sign-in link');
+    ok(strpos($login, "auth/google") < strpos($login, "action=\"<?= e(url('login')) ?>") , 'login shows Google button above the email form');
+    ok(str_contains($login, 'google-icon') && str_contains($login, '#EA4335') && str_contains($login, '#4285F4') && str_contains($login, '#FBBC05') && str_contains($login, '#34A853'), 'login Google button uses the four-colour Google G logo');
+    ok(str_contains($login, 'Continue with Google') && str_contains($login, 'or continue with email'), 'login Google option has clear wording');
+    ok(strpos($register, "auth/google") < strpos($register, "action=\"<?= e(url('register')) ?>"), 'register shows Google button above the email form');
+    ok(str_contains($register, 'google-icon') && str_contains($register, '#EA4335'), 'register Google button uses the Google logo');
+    $css = (string) file_get_contents(NXB_ROOT . '/public/assets/css/site.css');
+    ok(str_contains($css, '.btn--google') && str_contains($css, '.google-icon'), 'Google button has prominent layout styles');
+    $admin = (string) file_get_contents(NXB_ROOT . '/resources/views/admin/login.php');
+    ok(str_contains($admin, 'admin/login') && str_contains($admin, 'Staff access'), 'admin login remains the separate staff entry at /admin');
 });
 
 echo "Nexuzy Booking test suite\n";

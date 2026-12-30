@@ -278,6 +278,10 @@ p { margin: 0 0 1rem; }
 .room-card__head h3 { margin: 0; font-size: 1.25rem; }
 .room-card__price { font-size: .8rem; color: var(--muted); text-align: right; margin: 0; white-space: nowrap; }
 .room-card__price strong { display: block; font-family: var(--font-body); font-size: 1.1rem; color: var(--ink); }
+.room-card__price--split { white-space: normal; }
+.room-card__price-item { display: block; }
+.room-card__price-item + .room-card__price-item { margin-top: .25rem; }
+.room-card__price--split .room-card__price-item strong { display: inline; margin: 0 .25rem; font-size: 1rem; }
 .room-card__desc { color: var(--ink-soft); font-size: .92rem; margin: 0; }
 .room-card__meta { display: flex; flex-wrap: wrap; gap: .8rem; list-style: none; padding: 0; margin: 0; font-size: .8rem; color: var(--muted); }
 .room-card__meta li::before { content: "· "; }
@@ -436,7 +440,9 @@ input:focus, select:focus, textarea:focus { border-color: var(--teal); outline: 
 .auth-card h1 { font-size: 2rem; }
 .auth-divider { display: flex; align-items: center; gap: .8rem; color: var(--muted); font-size: .78rem; margin: 1.3rem 0; }
 .auth-divider::before, .auth-divider::after { content: ""; height: 1px; background: var(--line); flex: 1; }
-.btn--google { width: 100%; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.btn--google { width: 100%; gap: .7rem; border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); font-size: .98rem; font-weight: 600; padding: .95rem 1.25rem; margin-bottom: .2rem; box-shadow: var(--shadow-sm); }
+.btn--google:hover { border-color: var(--teal); color: var(--ink); background: var(--surface-2); transform: translateY(-1px); }
+.google-icon { width: 22px; height: 22px; flex: none; display: block; }
 .auth-alt { font-size: .88rem; color: var(--muted); margin-top: 1.2rem; text-align: center; }
 .auth-alt a { color: var(--teal); font-weight: 600; }
 
@@ -974,3 +980,43 @@ img, iframe, video { max-width: 100%; }
     .checkout-steps, .guest-count-form, .support-widget { display: none !important; }
 }
 
+
+/* ==========================================================================
+   v1.4.6 — Cashfree & Paytm gateways, payment picker, support quick chips
+   ========================================================================== */
+.gateway-picker { border: 0; padding: 0; margin: 1.2rem 0 .9rem; }
+.gateway-picker legend { font-weight: 600; font-size: .92rem; margin-bottom: .55rem; color: var(--ink, #111827); }
+.gateway-picker__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .6rem; }
+.gateway-choice { position: relative; display: block; cursor: pointer; }
+.gateway-choice input { position: absolute; opacity: 0; pointer-events: none; }
+.gateway-choice__body {
+    display: flex; flex-direction: column; gap: .15rem; padding: .8rem .9rem;
+    border: 1.5px solid var(--line, #d1d5db); border-radius: 12px;
+    background: var(--surface, #fff); transition: border-color .15s ease, box-shadow .15s ease, background .15s ease;
+}
+.gateway-choice__body strong { font-size: .95rem; color: var(--ink, #111827); }
+.gateway-choice__body small { font-size: .72rem; color: var(--muted, #6b7280); }
+.gateway-choice input:checked + .gateway-choice__body {
+    border-color: var(--teal, #0f766e);
+    background: color-mix(in srgb, var(--teal, #0f766e) 7%, var(--surface, #fff));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--teal, #0f766e) 18%, transparent);
+}
+.gateway-choice input:focus-visible + .gateway-choice__body { outline: 2px solid var(--teal, #0f766e); outline-offset: 2px; }
+.gateway-note { margin: .7rem 0 0; font-size: .84rem; }
+.payment-trust { display: flex; flex-wrap: wrap; gap: .4rem .9rem; }
+.payment-trust span { white-space: nowrap; }
+.support-panel__chips { display: flex; flex-wrap: wrap; gap: .4rem; padding: .55rem .8rem .2rem; border-top: 1px solid var(--line, #e5e7eb); }
+.support-chip {
+    border: 1px solid var(--line, #d1d5db); background: var(--surface-2, #f3f4f6); color: var(--ink, #111827);
+    border-radius: 999px; padding: .32rem .7rem; font-size: .76rem; cursor: pointer; transition: background .15s ease, border-color .15s ease;
+}
+.support-chip:hover { background: var(--surface, #fff); border-color: var(--teal, #0f766e); }
+.gateway-switches { display: flex; flex-wrap: wrap; gap: .7rem; margin-top: .9rem; }
+.gateway-switch { display: flex; align-items: center; gap: .55rem; padding: .55rem .7rem; border: 1px solid var(--line, #e5e7eb); border-radius: 12px; background: var(--surface-2, #f9fafb); }
+.form-section { margin-top: 1.2rem; padding-top: 1rem; border-top: 1px dashed var(--line, #e5e7eb); }
+.form-section h3 { margin: 0 0 .55rem; font-size: 1rem; }
+.inline-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .78rem; background: var(--surface-2, #f3f4f6); padding: .1rem .35rem; border-radius: 6px; overflow-wrap: anywhere; }
+@media (max-width: 520px) {
+    .gateway-picker__grid { grid-template-columns: 1fr; }
+    .gateway-switches { flex-direction: column; }
+}

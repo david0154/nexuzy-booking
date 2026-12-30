@@ -112,6 +112,8 @@ return static function (Router $router): void {
     $router->post('/admin/settings/google/test', [SettingController::class, 'testGoogle'], ['csrf', 'admin']);
     $router->post('/admin/settings/razorpay', [SettingController::class, 'razorpay'], ['csrf', 'admin']);
     $router->post('/admin/settings/razorpay/toggle', [SettingController::class, 'toggleRazorpay'], ['csrf', 'admin']);
+    $router->post('/admin/settings/cashfree/toggle', [SettingController::class, 'toggleCashfree'], ['csrf', 'admin']);
+    $router->post('/admin/settings/paytm/toggle', [SettingController::class, 'togglePaytm'], ['csrf', 'admin']);
     $router->post('/admin/settings/seo', [SettingController::class, 'seo'], ['csrf', 'admin']);
     $router->post('/admin/settings/google-reviews', [SettingController::class, 'googleReviews'], ['csrf', 'admin']);
     $router->post('/admin/settings/google-reviews/test', [SettingController::class, 'testGoogleReviews'], ['csrf', 'admin']);
@@ -164,6 +166,9 @@ return static function (Router $router): void {
     $router->post('/admin/backups/database', [BackupController::class, 'database'], ['csrf', 'admin']);
     $router->post('/admin/backups/full', [BackupController::class, 'full'], ['csrf', 'admin']);
     $router->post('/admin/backups/restore', [BackupController::class, 'restore'], ['csrf', 'admin']);
+    $router->post('/admin/backups/remote', [BackupController::class, 'saveRemote'], ['csrf', 'admin']);
+    $router->post('/admin/backups/remote/test', [BackupController::class, 'testRemote'], ['csrf', 'admin']);
+    $router->post('/admin/backups/upload/{file}', [BackupController::class, 'uploadRemote'], ['csrf', 'admin']);
     $router->get('/admin/backups/download/{file}', [BackupController::class, 'download'], ['admin']);
     $router->get('/admin/logs', [LogController::class, 'index'], ['staff']);
     $router->post('/admin/logs/retry/{id}', [LogController::class, 'retry'], ['csrf', 'staff']);

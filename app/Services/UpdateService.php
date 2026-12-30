@@ -55,7 +55,18 @@ final class UpdateService
 
     public static function isMaintenance(): bool
     {
-        return is_file(self::maintenanceFile());
+        $file = self::maintenanceFile();
+        if (!is_file($file)) {
+            return false;
+        }
+        // A lock older than 15 minutes with no install holding the update lock
+        // is abandoned (a host can kill a long request). Treat it as inactive
+        // so the administrator can open the site and the updates screen.
+        $age = time() - (int) @filemtime($file);
+        if ($age > 900 && !self::isLocked()) {
+            return false;
+        }
+        return true;
     }
 
     private static function jobFile(): string
@@ -77,6 +88,7 @@ final class UpdateService
      */
     public static function status(): array
     {
+        self::reconcileStaleRunning();
         $installed = Version::current();
         $commit = Version::commit();
         $channel = self::channel();
@@ -156,6 +168,7 @@ final class UpdateService
     public static function history(int $limit = 50): array
     {
         self::ensureHistoryTable();
+        self::reconcileStaleRunning();
         try {
             return DB::fetchAll(
                 'SELECT * FROM update_history ORDER BY id DESC LIMIT ' . max(1, min(200, $limit))
@@ -163,6 +176,33 @@ final class UpdateService
         } catch (\Throwable $e) {
             Logger::warning('Update history could not be read: ' . $e->getMessage());
             return [];
+        }
+    }
+
+    /**
+     * Closes update history rows that were left at "running" when the host
+     * killed an install request before PHP could finish or roll back. Without
+     * this the administrator kept seeing a stuck "Running" row after every
+     * retry. Only stale rows are touched when no install holds the lock.
+     */
+    public static function reconcileStaleRunning(): int
+    {
+        if (self::isLocked()) {
+            return 0;
+        }
+        self::ensureHistoryTable();
+        try {
+            return DB::run(
+                "UPDATE update_history
+                 SET status = 'failed',
+                     failure_reason = COALESCE(NULLIF(failure_reason, ''), 'The server stopped the update request before it finished.'),
+                     completed_at = COALESCE(completed_at, UTC_TIMESTAMP()),
+                     maintenance_active = 0
+                 WHERE status = 'running' AND started_at < DATE_SUB(NOW(), INTERVAL 10 MINUTE)"
+            )->rowCount();
+        } catch (\Throwable $e) {
+            Logger::warning('Stale update history could not be closed: ' . $e->getMessage());
+            return 0;
         }
     }
 
@@ -189,8 +229,8 @@ final class UpdateService
         $release = null;
         $releaseError = null;
         if ($channel === self::CHANNEL_STABLE) {
-            $release = $client->latestRelease();
-            if (!is_array($release) && $client->lastStatus() !== 404 && $client->lastError() !== null) {
+            $release = self::findBookingRelease($client);
+            if (!is_array($release) && !in_array($client->lastStatus(), [200, 404], true) && $client->lastError() !== null) {
                 $releaseError = $client->lastError();
             }
         } else {
@@ -382,18 +422,26 @@ final class UpdateService
             // a version, asset name or URL.
             $channel = self::channel();
             $client = new GitHubClient();
+            // Fresh list for downloads: a release published seconds ago may have
+            // had its package still uploading when the 5-minute cache was filled.
             $release = $channel === self::CHANNEL_STABLE
-                ? $client->latestRelease()
+                ? self::findBookingRelease($client, true)
                 : self::findLatestChannelRelease($client);
 
             if (!is_array($release)) {
-                return ['ok' => false, 'message' => $client->lastError() ?? 'No release is published for the ' . $channel . ' channel.'];
+                $message = $client->lastError();
+                if ($message === null || $message === '') {
+                    $message = $channel === self::CHANNEL_STABLE
+                        ? 'No published release includes a Nexuzy Booking package yet. Publish the release with its cPanel zip and SHA256SUMS.txt, then try again.'
+                        : 'No release is published for the ' . $channel . ' channel.';
+                }
+                return ['ok' => false, 'message' => $message];
             }
 
             $tagVersion = ltrim((string) ($release['tag_name'] ?? ''), 'vV');
             $asset = self::pickAsset($release, $tagVersion);
             if ($asset === null) {
-                return ['ok' => false, 'message' => 'This release does not publish a cPanel package asset.'];
+                return ['ok' => false, 'message' => 'This release does not publish a Nexuzy Booking cPanel package asset yet. If it was just published, wait a minute for the assets to finish uploading and try again.'];
             }
             $expected = self::publishedChecksum($release, $asset);
             if ($expected === null) {
@@ -552,6 +600,19 @@ final class UpdateService
         }
 
         $historyId = self::startHistory($job, $userId, $email);
+        // A previous attempt killed by the host can still say "running". Close
+        // it now so the history never shows two live attempts.
+        try {
+            DB::run(
+                "UPDATE update_history SET status = 'failed',
+                 failure_reason = COALESCE(NULLIF(failure_reason, ''), 'Replaced by a newer update attempt.'),
+                 completed_at = COALESCE(completed_at, UTC_TIMESTAMP())
+                 WHERE status = 'running' AND id <> ?",
+                [$historyId]
+            );
+        } catch (\Throwable $e) {
+            Logger::warning('Older running update rows could not be closed: ' . $e->getMessage());
+        }
         $migrationsApplied = [];
         $state = [
             'backup_dir' => null,
@@ -565,7 +626,7 @@ final class UpdateService
 
         // Armed only for the long part: a fatal error here must be recorded and
         // must not leave the site in maintenance mode.
-        self::beginInstallGuard($userId);
+        self::beginInstallGuard($userId, $historyId);
 
         try {
             // 1. Backup: database snapshot only when the package has new
@@ -764,9 +825,9 @@ final class UpdateService
      * this the administrator only saw "Something went wrong", maintenance mode
      * stayed on and the update history kept saying "running".
      */
-    private static function beginInstallGuard(int $userId): void
+    private static function beginInstallGuard(int $userId, int $historyId = 0): void
     {
-        $GLOBALS['nxb_update_guard'] = ['user' => $userId, 'done' => false];
+        $GLOBALS['nxb_update_guard'] = ['user' => $userId, 'history' => $historyId, 'done' => false];
         register_shutdown_function(static function (): void {
             $guard = $GLOBALS['nxb_update_guard'] ?? null;
             if (!is_array($guard) || !empty($guard['done'])) {
@@ -779,10 +840,23 @@ final class UpdateService
             } else {
                 $reason = 'The server stopped the install request before it finished. The host may limit how long one request may run.';
             }
+            $historyId = (int) ($guard['history'] ?? 0);
             try {
-                Logger::error('Update install was interrupted: ' . $reason, ['user' => $guard['user'] ?? 0]);
+                Logger::error('Update install was interrupted: ' . $reason, ['user' => $guard['user'] ?? 0, 'history' => $historyId]);
             } catch (\Throwable $e) {
                 // Logging is best effort in a dying request.
+            }
+            if ($historyId > 0) {
+                try {
+                    DB::update('update_history', [
+                        'status' => 'failed',
+                        'failure_reason' => mb_substr($reason, 0, 490),
+                        'completed_at' => gmdate('Y-m-d H:i:s'),
+                        'maintenance_active' => 0,
+                    ], 'id = ?', [$historyId]);
+                } catch (\Throwable $e) {
+                    // The database connection may already be gone.
+                }
             }
             try {
                 Settings::setMany([
@@ -973,6 +1047,10 @@ final class UpdateService
     }
 
     /**
+     * Picks the Nexuzy Booking cPanel package from a release. Packages for other
+     * products (for example Nexuzy PMS) and source archives are never chosen, so
+     * a mixed release list cannot hand the wrong zip to the updater.
+     *
      * @param array<string, mixed> $release
      * @return array<string, mixed>|null
      */
@@ -985,24 +1063,25 @@ final class UpdateService
                 continue;
             }
             $name = (string) $asset['name'];
-            if (preg_match('/^sha256sums/i', $name) === 1 || str_ends_with(strtolower($name), '.sha256') || str_ends_with(strtolower($name), '.sig')) {
+            $lower = strtolower($name);
+            if (preg_match('/^sha256sums/i', $name) === 1 || str_ends_with($lower, '.sha256') || str_ends_with($lower, '.sig')) {
                 continue;
             }
-            if (!str_ends_with(strtolower($name), '.zip')) {
+            if (!str_ends_with($lower, '.zip')) {
+                continue;
+            }
+            if (str_contains($lower, 'pms') || str_contains($lower, 'source')) {
+                continue;
+            }
+            if (!str_contains($lower, 'booking')) {
                 continue;
             }
             $score = 0;
-            if ($version !== '' && str_contains($name, 'v' . $version)) {
+            if ($version !== '' && str_contains($lower, 'v' . strtolower($version))) {
                 $score += 40;
             }
-            if (stripos($name, 'cpanel') !== false) {
+            if (str_contains($lower, 'cpanel')) {
                 $score += 30;
-            }
-            if (stripos($name, 'nexuzy') !== false) {
-                $score += 10;
-            }
-            if (stripos($name, 'source') !== false) {
-                $score -= 25;
             }
             $candidates[] = ['score' => $score] + $asset;
         }
@@ -1011,6 +1090,30 @@ final class UpdateService
         }
         usort($candidates, static fn (array $a, array $b): int => $b['score'] <=> $a['score']);
         return $candidates[0];
+    }
+
+    /**
+     * The newest published stable release that carries a Nexuzy Booking package.
+     * Releases whose assets are still uploading (or releases for another product)
+     * are skipped, so a rapid retry does not fail on the newest empty release.
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function findBookingRelease(GitHubClient $client, bool $fresh = false): ?array
+    {
+        foreach ($client->releases(30, $fresh) as $candidate) {
+            if (!empty($candidate['draft']) || !empty($candidate['prerelease'])) {
+                continue;
+            }
+            $tag = (string) ($candidate['tag_name'] ?? '');
+            if ($tag === 'latest' || str_starts_with($tag, 'latest-')) {
+                continue;
+            }
+            if (self::pickAsset($candidate, ltrim($tag, 'vV')) !== null) {
+                return $candidate;
+            }
+        }
+        return null;
     }
 
     /** @param array<string, mixed> $release */
@@ -1347,7 +1450,7 @@ final class UpdateService
             if (!is_dir($targetDir) && !@mkdir($targetDir, 0755, true) && !is_dir($targetDir)) {
                 return ['ok' => false, 'error' => 'The file backup could not be written: ' . $relative];
             }
-            if (!@copy($source, $target)) {
+            if (!@link($source, $target) && !@copy($source, $target)) {
                 return ['ok' => false, 'error' => 'The file backup could not be written: ' . $relative];
             }
             $index[] = $relative;
@@ -1385,6 +1488,11 @@ final class UpdateService
                 return ['ok' => false, 'error' => 'Unable to create the folder for: ' . $relative];
             }
             $existed = is_file($target);
+            // Identical files are left alone: a retry after a partial change
+            // then finishes quickly instead of rewriting the whole package.
+            if ($existed && @filesize($target) === @filesize($source) && @hash_file('sha256', $target) === @hash_file('sha256', $source)) {
+                continue;
+            }
             $tmp = $target . '.nxb-new';
             if (!@copy($source, $tmp)) {
                 @unlink($tmp);
@@ -1392,8 +1500,10 @@ final class UpdateService
             }
             @chmod($tmp, 0644);
             if (!@rename($tmp, $target)) {
-                // Some shared hosts refuse to replace an open file; fall back.
-                if (!@copy($tmp, $target)) {
+                // Some shared hosts refuse to replace an open file; remove the
+                // old entry first so a hard-linked backup keeps its old bytes.
+                @unlink($target);
+                if (!@rename($tmp, $target) && !@copy($tmp, $target)) {
                     @unlink($tmp);
                     return ['ok' => false, 'error' => 'Unable to replace: ' . $relative];
                 }
