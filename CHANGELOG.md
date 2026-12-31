@@ -1,5 +1,34 @@
 # Changelog
 
+## [1.4.8] — 2026-12-31
+
+### Fixed — Nexuzy Sea scroll and check availability
+
+- **Scroll works on desktop, laptop and mobile again.** Removed the external GSAP, ScrollTrigger, Lenis and Three.js downloads that blocked smooth scrolling and slowed the page. The Sea theme now uses fast native browser scrolling and lightweight CSS effects.
+- **Page scroll is no longer clipped.** Removed `overflow-x: clip` from the root and body for the Sea theme. Horizontal decoration is clipped inside each section instead, so the header, form and page wheel/touch scroll work normally.
+- **Check availability works on mobile.** The checkout date now adds one calendar day with UTC date logic. In positive time zones such as India, the old local-date code set checkout minimum to the same day as check-in, so mobile searches could submit invalid dates. The form also repairs an invalid checkout date when a date changes and before submit.
+- **Search fields stay inside the form.** Sea theme search fields use `min-width: 0` and `max-width: 100%`, so the date inputs and Check availability button do not overflow narrow screens.
+
+### Added — WhatsApp number on guest-facing pages
+
+- **Footer shows the hotel WhatsApp number.** When Admin → Settings → Hotel profile has a WhatsApp number, the public site footer shows a clickable WhatsApp number and link.
+- **Home contact section shows WhatsApp.** The homepage Location & contact list now shows WhatsApp next to phone and email.
+- **Quick contact uses WhatsApp.** The floating contact bar finds the visible WhatsApp link, even when the support chat is disabled.
+
+### Improved — faster website rendering
+
+- **One font request.** The Sea theme Jost font is now in the same Google Fonts request as the base fonts, removing a second render-blocking request.
+- **No third-party animation scripts.** The theme no longer downloads or runs GSAP, ScrollTrigger, Lenis or Three.js/WebGL from a CDN.
+- **Lighter mobile decorations.** Sea animals, bubbles and reef items are reduced on small screens, and SVG nodes are reused from a cache. The sea animation stays visible on mobile with a smaller boat, swimmer, bubbles, reef and waves instead of stopping completely.
+- **Booking website version is 1.4.8.**
+
+### Fixed — Nexuzy Sea identity, logo and tagline clarity
+
+- **Sea animation kept and clearly visible.** The Sea theme keeps its lightweight inline SVG/CSS sea life with no external animation libraries. Added a soft sun glow and water shimmer in the hero, and enabled the sea wave, boat, swimmer, bubbles and reef motion on mobile.
+- **Transparent logo stays readable.** The hotel logo in the Sea header and footer now sits on a deep sea-blue and gold sea-glass backplate with padding, so transparent logos remain clear on dark hero photos, light pages and the dark footer.
+- **Clearer hero tagline.** The hero now shows a plain-language tagline with a short direct-booking benefits row (best direct rate, no booking fee, secure booking), plus clearer defaults in the installer and admin settings.
+- **Clearer intro heading.** The homepage introduction now says “A comfortable stay in …” instead of the unclear “A calm base for your time in …”.
+
 ## [1.4.7] — 2026-12-30
 
 ### Fixed — Admin settings screen error

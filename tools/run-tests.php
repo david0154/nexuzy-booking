@@ -1084,6 +1084,11 @@ test('Nexuzy Sea theme is selectable, loaded conditionally and responsive', stat
     ok(str_contains($css, '.search-form option{color:#fff;background:#062a3f}') && !str_contains($css, '.search-form option{color:#000}'), 'sea search form no longer uses invisible black option text');
     ok(str_contains($css, '@media'), 'luxe stylesheet has responsive rules');
     ok(str_contains($css, 'room-card__price--split'), 'luxe theme styles the AC and Non-AC price rows');
+    ok(str_contains($css, '[data-ui-theme="luxe"] .brand__logo{width:48px;height:48px') && str_contains($css, '[data-ui-theme="luxe"] .site-footer__brand .brand__logo'), 'sea theme gives transparent logos a visible backplate in header and footer');
+    ok(str_contains($css, 'lx-shimmer') && str_contains($css, 'lx-glow'), 'sea hero has lightweight sun glow and water shimmer');
+    ok(!str_contains($css, '.lx-swimmer,.lx-reef,.lx-bubble,.lx-swimmer i,.lx-jelly svg,.lx-reef svg{animation:none}') && str_contains($css, '.lx-boat{bottom:34px;width:50px;animation-duration:58s}'), 'sea life animation stays visible on mobile');
+    $homeView = (string) file_get_contents(NXB_ROOT . '/resources/views/home/index.php');
+    ok(str_contains($homeView, 'hero__perks') && str_contains($homeView, 'No booking fee') && str_contains($homeView, 'heroTagline'), 'home hero shows a clear tagline with direct booking benefits');
     $js = (string) file_get_contents(NXB_ROOT . '/public/assets/js/theme-luxe.js');
     ok(str_contains($js, 'prefers-reduced-motion') && str_contains($js, 'icons/sprite.svg'), 'luxe script respects reduced motion and uses the local icon sprite');
 });
@@ -1191,6 +1196,36 @@ test('Nexuzy Sea script avoids unsafe HTML insertion', static function (): void 
     ok(!preg_match('/\.innerHTML\s*=|insertAdjacentHTML\s*\(/', $js), 'theme-luxe.js has no innerHTML or insertAdjacentHTML sinks');
     ok(str_contains($js, 'createElementNS') && str_contains($js, 'DOMParser'), 'theme icons and decorations are built with DOM APIs');
     ok(str_contains($js, 'replaceChildren') && str_contains($js, 'prefers-reduced-motion') && str_contains($js, 'icons/sprite.svg'), 'theme keeps its icons, accessibility and reduced-motion behaviour');
+});
+
+test('Nexuzy Sea scroll, availability and performance improvements', static function (): void {
+    $themeJs = (string) file_get_contents(NXB_ROOT . '/public/assets/js/theme-luxe.js');
+    ok(!str_contains($themeJs, 'cdn.jsdelivr.net'), 'Sea theme does not load third-party CDN scripts');
+    ok(!preg_match('/\b(gsap|ScrollTrigger|Lenis|THREE)\b/', $themeJs), 'Sea theme does not use blocking GSAP, Lenis or Three.js motion');
+    ok(str_contains($themeJs, 'svgCache') && str_contains($themeJs, 'small?'), 'Sea decorations reuse SVG nodes and reduce mobile elements');
+    $themeCss = (string) file_get_contents(NXB_ROOT . '/public/assets/css/theme-luxe.css');
+    ok(!str_contains($themeCss, 'body{overflow-x:clip}'), 'Sea theme does not clip scroll on html/body');
+    ok(str_contains($themeCss, 'scroll-margin-top') && str_contains($themeCss, 'min-width:0'), 'Sea theme has anchor scroll offset and search field width guards');
+    $siteJs = (string) file_get_contents(NXB_ROOT . '/public/assets/js/site.js');
+    ok(str_contains($siteJs, 'Date.UTC') && str_contains($siteJs, 'setUTCDate'), 'search date sync uses UTC calendar dates');
+    ok(!str_contains($siteJs, 'min.setDate('), 'search date sync does not shift checkout dates with local time zone');
+    ok(str_contains($siteJs, "form.addEventListener('submit'"), 'search form repairs an invalid checkout date before submit');
+});
+
+test('Guest-facing pages show the hotel WhatsApp number', static function (): void {
+    $layout = (string) file_get_contents(NXB_ROOT . '/resources/views/layouts/public.php');
+    $home = (string) file_get_contents(NXB_ROOT . '/resources/views/home/index.php');
+    ok(str_contains($layout, 'whatsapp_number') && str_contains($layout, '$hotelWaNumber'), 'public layout reads the hotel WhatsApp number');
+    ok(str_contains($layout, 'WhatsApp: ') && str_contains($layout, 'https://wa.me/'), 'public footer shows a clickable WhatsApp number');
+    ok(str_contains($home, 'homeWhatsApp') && str_contains($home, '<span>WhatsApp</span>'), 'home contact section shows the WhatsApp number');
+});
+
+test('Nexuzy Booking v1.4.8 release checks', static function (): void {
+    $manifest = json_decode((string) file_get_contents(NXB_ROOT . '/version.json'), true);
+    ok(is_array($manifest) && version_compare((string) $manifest['version'], '1.4.8', '>='), 'version is 1.4.8 or newer');
+    $layout = (string) file_get_contents(NXB_ROOT . '/resources/views/layouts/public.php');
+    ok(substr_count($layout, 'fonts.googleapis.com/css2') === 1, 'public layout uses one Google Fonts stylesheet request');
+    ok(str_contains($layout, 'family=Jost:wght@300;400;500;600'), 'Sea theme font is included in the shared font request');
 });
 
 echo "Nexuzy Booking test suite\n";
